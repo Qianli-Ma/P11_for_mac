@@ -3,18 +3,32 @@ import os
 
 @MainActor
 enum ToolUpdate {
+    enum Result {
+        case current(String)
+        case available(LauncherRelease)
+    }
+
+    static func lookup() async throws -> Result {
+        let app = Bundle.main
+        guard let version = app.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String else {
+            throw ReleaseIssue("找不到版本。请打开完整的 P11 Packager.app。")
+        }
+        guard let release = try await LauncherRelease.latest(in: app) else {
+            return .current("暂无正式发行版")
+        }
+        guard try LauncherVersion(release.versionText) > LauncherVersion(version) else {
+            return .current("P11 Packager 已是最新版本（\(version)）")
+        }
+        return .available(release)
+    }
+
     // Returns nil once the relaunch helper has taken ownership of the update.
-    static func check(from window: NSWindow, progress: @escaping @Sendable (String, Double?) -> Void) async throws -> String? {
+    static func install(_ release: LauncherRelease, from window: NSWindow,
+                        progress: @escaping @Sendable (String, Double?) -> Void) async throws -> String? {
         let app = Bundle.main
         guard let version = app.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String,
               let identifier = app.bundleIdentifier else {
             throw ReleaseIssue("找不到版本或应用标识。请打开完整的 P11 Packager.app。")
-        }
-        guard let release = try await LauncherRelease.latest(in: app) else {
-            return "暂无正式发行版"
-        }
-        guard try LauncherVersion(release.versionText) > LauncherVersion(version) else {
-            return "P11 Packager 已是最新版本（\(version)）"
         }
         let archiveURL = try release.asset(ReleaseInstall.archiveName)
         let signatureURL = try release.asset(ReleaseInstall.archiveName + ".sig")

@@ -39,6 +39,8 @@ final class GeneratorWindow: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private var targetState = TargetState.empty
     private var completedTarget: URL?
     private var busy = false
+    private var checkingForUpdate = false
+    private var pendingUpdate: LauncherRelease?
     private var target: URL { folder.appendingPathComponent(Self.appName, isDirectory: true) }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -57,6 +59,7 @@ final class GeneratorWindow: NSObject, NSApplicationDelegate, NSWindowDelegate {
         window.center()
         window.makeKeyAndOrderFront(nil)
         NSApp.activate()
+        lookupUpdate(automatically: true)
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
@@ -69,8 +72,10 @@ final class GeneratorWindow: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     func windowDidBecomeKey(_ notification: Notification) {
         guard !busy else { return }
+        if case .installed = targetState { selectDefaultEngine() }
         targetState = inspect(target)
         refreshControls()
+        presentPendingUpdate()
     }
 
     @objc private func chooseFolder() {
@@ -85,6 +90,7 @@ final class GeneratorWindow: NSObject, NSApplicationDelegate, NSWindowDelegate {
             guard result == .OK, let selected = panel.url else { return }
             folder = selected.standardizedFileURL
             UserDefaults.standard.set(folder.path, forKey: Self.folderPreference)
+            selectDefaultEngine()
             targetState = inspect(target)
             completedTarget = nil
             finish("已选择文件夹")
@@ -170,11 +176,46 @@ final class GeneratorWindow: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     @objc private func checkForUpdates() {
-        guard !busy else { return }
-        let report = begin("正在检查 P11 Packager 更新", clearResult: false)
+        lookupUpdate(automatically: false)
+    }
+
+    private func lookupUpdate(automatically: Bool) {
+        guard !busy, !checkingForUpdate, pendingUpdate == nil else { return }
+        checkingForUpdate = true
+        checkButton.toolTip = nil
+        refreshControls()
         Task {
             do {
-                if let result = try await ToolUpdate.check(from: window, progress: report) {
+                let result = try await ToolUpdate.lookup()
+                checkingForUpdate = false
+                refreshControls()
+                switch result {
+                case .current(let message):
+                    if !automatically { setStatus(message) }
+                case .available(let release):
+                    pendingUpdate = release
+                    presentPendingUpdate()
+                }
+            } catch {
+                checkingForUpdate = false
+                refreshControls()
+                if automatically {
+                    checkButton.toolTip = "自动检查更新失败：\(error.localizedDescription)"
+                    return
+                }
+                setStatus("P11 Packager 更新失败", color: .systemRed)
+                await showError("P11 Packager 更新失败", reason: error.localizedDescription)
+            }
+        }
+    }
+
+    private func presentPendingUpdate() {
+        guard !busy, window.isVisible, !window.isMiniaturized, window.attachedSheet == nil, let release = pendingUpdate else { return }
+        pendingUpdate = nil
+        let report = begin("发现 P11 Packager 更新", clearResult: false)
+        Task {
+            do {
+                if let result = try await ToolUpdate.install(release, from: window, progress: report) {
                     finish(result)
                 } else {
                     finish("正在重新启动 P11 Packager")
@@ -235,7 +276,8 @@ final class GeneratorWindow: NSObject, NSApplicationDelegate, NSWindowDelegate {
         folderButton.isEnabled = !busy
         installerButton.isEnabled = !busy
         dropView.acceptsInstaller = !busy
-        checkButton.isEnabled = !busy
+        checkButton.isEnabled = !busy && !checkingForUpdate && pendingUpdate == nil
+        checkButton.title = checkingForUpdate ? "正在检查…" : "检查更新"
         finderButton.isHidden = completedTarget == nil || busy
         finderButton.toolTip = completedTarget?.path
         window.standardWindowButton(.closeButton)?.isEnabled = !busy
@@ -275,6 +317,7 @@ final class GeneratorWindow: NSObject, NSApplicationDelegate, NSWindowDelegate {
         percent.stringValue = ""
         setStatus(message, color: color)
         refreshControls()
+        presentPendingUpdate()
     }
 
     private func setStatus(_ message: String, color: NSColor = .labelColor) {
@@ -296,6 +339,10 @@ final class GeneratorWindow: NSObject, NSApplicationDelegate, NSWindowDelegate {
         }
         let response = await alert.beginSheetModal(for: window)
         if offerFinder && response == .alertFirstButtonReturn { revealInFinder() }
+    }
+
+    private func selectDefaultEngine() {
+        engineButton.selectItem(at: WineEngine.recommended == .wine10 ? 0 : 1)
     }
 
     private func configureWindow() {
@@ -356,7 +403,7 @@ final class GeneratorWindow: NSObject, NSApplicationDelegate, NSWindowDelegate {
         let statusRow = NSStackView(views: [spinner, status, NSView(), percent, finderButton])
         statusRow.spacing = 8
         engineButton.addItems(withTitles: ["Wine 10.0", "Wine 11.0"])
-        engineButton.selectItem(at: WineEngine.recommended == .wine10 ? 0 : 1)
+        selectDefaultEngine()
         engineButton.toolTip = "Wine 11.0 需要 macOS 26.4 或更新版本。更新时沿用已安装的版本。"
         let actions = NSStackView(views: [engineButton, NSView(), updateButton, exportButton])
         actions.spacing = 10
