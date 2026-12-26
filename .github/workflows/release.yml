@@ -1,0 +1,129 @@
+name: Release P11 Packager
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+
+permissions:
+  contents: read
+concurrency: release-${{ github.ref }}
+
+jobs:
+  release:
+    runs-on: macos-15
+    timeout-minutes: 350
+    environment: release
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Validate release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NOTARY_KEY: ${{ secrets.P11_NOTARY_KEY }}
+          NOTARY_ID: ${{ secrets.P11_NOTARY_KEY_ID }}
+          NOTARY_ISSUER: ${{ secrets.P11_NOTARY_ISSUER }}
+        run: |
+          set -euo pipefail
+          test -n "$NOTARY_KEY" || { echo 'Missing Apple API key'; exit 1; }
+          test -n "$NOTARY_ID" || { echo 'Missing Apple API key ID'; exit 1; }
+          test -n "$NOTARY_ISSUER" || { echo 'Missing Apple issuer ID'; exit 1; }
+          [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          git merge-base --is-ancestor HEAD origin/main
+          test "$GITHUB_REF_NAME" = "v$(plutil -extract CFBundleShortVersionString raw Resources/Info.plist)"
+          gh api "repos/$GITHUB_REPOSITORY/releases" --jq '.[].tag_name' > "$RUNNER_TEMP/releases"
+          if grep -Fxq "$GITHUB_REF_NAME" "$RUNNER_TEMP/releases"; then exit 1; fi
+          test "$(uname -m)" = arm64
+      - name: Build Wine components
+        run: |
+          brew install bison gettext
+          scripts/build-attachment-shell.sh
+      - name: Sign with Developer ID
+        env:
+          CERT: ${{ secrets.P11_CERTIFICATE }}
+          PASSWORD: ${{ secrets.P11_CERTIFICATE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          umask 077
+          keychain="$RUNNER_TEMP/p11.keychain-db"
+          trap 'security delete-keychain "$keychain"' EXIT
+          password=$(openssl rand -hex 32)
+          security create-keychain -p "$password" "$keychain"
+          security unlock-keychain -p "$password" "$keychain"
+          security set-keychain-settings -lut 3600 "$keychain"
+          printf '%s' "$CERT" | base64 -D > "$RUNNER_TEMP/p11.p12"
+          security import "$RUNNER_TEMP/p11.p12" -k "$keychain" -P "$PASSWORD" -T /usr/bin/codesign
+          rm "$RUNNER_TEMP/p11.p12"
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$password" "$keychain" >/dev/null
+          security list-keychains -d user -s "$keychain" login.keychain-db
+          P11_SIGN_IDENTITY=4600CF4B516DB4B696C491A2C722C4771FA03C10 ./build.sh
+          ditto -c -k --keepParent --norsrc "dist/P11 Packager.app" "$RUNNER_TEMP/notary.zip"
+      - name: Submit for notarization
+        env:
+          KEY: ${{ secrets.P11_NOTARY_KEY }}
+          KEY_ID: ${{ secrets.P11_NOTARY_KEY_ID }}
+          ISSUER: ${{ secrets.P11_NOTARY_ISSUER }}
+        run: |
+          set -euo pipefail
+          umask 077
+          printf '%s' "$KEY" | base64 -D > "$RUNNER_TEMP/auth.p8"
+          trap 'rm -f "$RUNNER_TEMP/auth.p8"' EXIT
+          xcrun notarytool submit "$RUNNER_TEMP/notary.zip" --key "$RUNNER_TEMP/auth.p8" --key-id "$KEY_ID" --issuer "$ISSUER" --output-format json > "$RUNNER_TEMP/submission.json"
+          id=$(jq -er '.id' "$RUNNER_TEMP/submission.json")
+          echo "Apple submission: $id" >> "$GITHUB_STEP_SUMMARY"
+      - name: Save signed package and submission for recovery
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: notarization-${{ github.ref_name }}
+          path: |
+            ${{ runner.temp }}/notary.zip
+            ${{ runner.temp }}/submission.json
+          retention-days: 7
+      - name: Wait for approval and staple
+        env:
+          KEY: ${{ secrets.P11_NOTARY_KEY }}
+          KEY_ID: ${{ secrets.P11_NOTARY_KEY_ID }}
+          ISSUER: ${{ secrets.P11_NOTARY_ISSUER }}
+        run: |
+          set -euo pipefail
+          umask 077
+          printf '%s' "$KEY" | base64 -D > "$RUNNER_TEMP/auth.p8"
+          trap 'rm -f "$RUNNER_TEMP/auth.p8"' EXIT
+          auth=(--key "$RUNNER_TEMP/auth.p8" --key-id "$KEY_ID" --issuer "$ISSUER")
+          id=$(jq -er '.id' "$RUNNER_TEMP/submission.json")
+          xcrun notarytool wait "$id" "${auth[@]}" --timeout 5h
+          xcrun notarytool info "$id" "${auth[@]}" --output-format json | jq -e '.status == "Accepted"'
+          app="dist/P11 Packager.app"
+          xcrun stapler staple "$app"
+          xcrun stapler validate "$app"
+          codesign --verify --deep --strict "$app"
+          spctl --assess --type execute -vv "$app"
+      - name: Sign and verify final archive
+        env:
+          UPDATE_KEY: ${{ secrets.P11_UPDATE_KEY }}
+        run: |
+          set -euo pipefail
+          umask 077
+          key="$RUNNER_TEMP/update.p8"
+          trap 'rm -f "$key"' EXIT
+          printf '%s' "$UPDATE_KEY" | base64 -D > "$key"
+          zip=dist/P11-Packager-macOS-arm64.zip
+          ditto -c -k --keepParent --norsrc "dist/P11 Packager.app" "$zip"
+          xcrun swift scripts/update-sign.swift sign "$key" "$zip" Resources/UpdatePublicKey.txt
+          (cd dist && shasum -a 256 *.zip > P11-Packager-macOS-arm64.zip.sha256 && shasum -a 256 -c *.sha256)
+          ditto -xk "$zip" "$RUNNER_TEMP/check"
+          codesign --verify --deep --strict "$RUNNER_TEMP/check/P11 Packager.app"
+          xcrun stapler validate "$RUNNER_TEMP/check/P11 Packager.app"
+          version=${GITHUB_REF_NAME#v}
+          git archive --format=tar.gz --prefix="P11-Packager-$version/" -o "dist/P11-Packager-$version-source.tar.gz" HEAD
+      - name: Publish verified assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag=$GITHUB_REF_NAME
+          gh release create "$tag" --verify-tag --draft --title "P11 Packager ${tag#v}" --generate-notes dist/*.zip dist/*.zip.sig dist/*.sha256 dist/*-source.tar.gz
+          gh release edit "$tag" --draft=false --latest
