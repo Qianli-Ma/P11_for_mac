@@ -1,0 +1,40 @@
+P11 Noncommercial Research and Evaluation License
+
+Copyright © 2026 P11 contributors.
+
+Adapted from UCLA Technology Development Group's
+TDG-Attribution-NonCommercial-NoDistrib Academic Software License.
+The licensors of P11 are the respective copyright holders. UCLA is the
+source of the template. This adaptation extends eligibility to any person
+conducting their own noncommercial research or evaluation.
+
+1. The licensors grant you, free of charge, a nonexclusive license under
+their copyright in the P11 launcher code, documentation, and assets they
+own (the Software) to copy, build, install, run, and make derivative
+works solely for your own noncommercial research or evaluation. All
+rights other than those expressly granted are reserved.
+
+2. You must obtain prior written permission from the relevant copyright
+holders to distribute or otherwise transfer the Software, in source or
+binary form, including your modifications, to any other person or entity.
+Keep this license and all copyright notices in your copies. Failure to
+comply with paragraphs 1 and 2 terminates this license effective as of the
+date you first used the Software. This license has no effect on rights
+arising from applicable law or separately granted by the copyright holders.
+
+3. The Software is provided as is, without express or implied warranties,
+including merchantability and fitness for a particular purpose. Use it at
+your own risk. To the extent permitted by law, the licensors accept no
+liability for direct, indirect, special, or consequential damages, including
+loss of profits or data, arising from this license or use of the Software.
+The licensors have no obligation to supply maintenance, support or updates.
+
+4. In any academic or scholarly publication arising from use of the Software
+or its derivatives, acknowledge the P11 launcher and its contributors.
+
+Third-party materials remain subject to their respective licenses. This
+license grants no rights in the Windows client, its icons, Wine, 7-Zip,
+or third-party trademarks.
+
+Template source:
+https://tdg.ucla.edu/about/faq/open-source-other-software-sharing-options/licenses-sharing-software-code-non

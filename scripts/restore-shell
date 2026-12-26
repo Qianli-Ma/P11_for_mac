@@ -1,0 +1,17 @@
+#!/bin/sh
+# Input is trusted release data extracted from a verified bootstrap or signed update.
+# Stage at a new path; the installer performs its usual same-volume replacement.
+set -eu
+if [ "$#" != 3 ]; then echo "usage: restore-shell trusted-shell.tar.gz engine-cache.app new/P11.app" >&2; exit 2; fi
+archive=$1
+engine=$2
+out=$3
+test ! -e "$out"
+stage=$(mktemp -d "$(dirname "$out")/.restore-shell.XXXXXX")
+trap 'rm -rf "$stage"' EXIT
+app="$stage/P11.app"
+mkdir "$app"
+/usr/bin/tar -xzf "$archive" -C "$app"
+"$(dirname "$0")/copy-wine-layout" "$engine" "$app"
+/usr/bin/codesign --verify --deep --strict -v "$app"
+/bin/mv "$app" "$out"

@@ -1,0 +1,18 @@
+#!/bin/sh
+# Keep Wine's relative lib/wine and share/wine paths intact around the GUI loader.
+set -eu
+engine=$1
+resources="$2/Contents/Resources"
+layout="$resources/Wine"
+hash=$(/usr/bin/plutil -extract WineCDHash raw "$resources/Settings.plist")
+/usr/bin/codesign --verify --deep --strict -R="cdhash H\"$hash\"" "$engine"
+test ! -e "$layout"
+mkdir -p "$layout/lib/wine/aarch64-unix" "$layout/lib/wine/aarch64-windows" "$layout/share/wine"
+for file in lib/wine/aarch64-unix/wine.app lib/wine/aarch64-unix/ntdll.so \
+            lib/wine/aarch64-windows/ntdll.dll lib/wine/aarch64-windows/apisetschema.dll \
+            share/wine/nls share/wine/wine.inf; do
+    /bin/cp -cR "$engine/Contents/$file" "$layout/$file"
+done
+ln -s wine.app/Contents/MacOS/wine "$layout/lib/wine/aarch64-unix/wine"
+/usr/bin/codesign --verify --deep --strict "$layout/lib/wine/aarch64-unix/wine.app"
+/usr/bin/codesign --verify --strict "$layout/lib/wine/aarch64-unix/ntdll.so"

@@ -1,0 +1,4 @@
+LIBRARY macfiledlg
+EXPORTS
+    DllGetClassObject PRIVATE
+    DllCanUnloadNow PRIVATE

@@ -1,0 +1,14 @@
+#!/bin/sh
+# Package the sealed launcher as data. The signed release authenticates this archive.
+set -eu
+if [ "$#" != 2 ]; then echo "usage: pack-shell signed.app new-shell.tar.gz" >&2; exit 2; fi
+app=$1
+archive=$2
+test -d "$app/Contents/Resources/Wine"
+test ! -e "$archive"
+stage=$(mktemp -d "$(dirname "$archive")/.pack-shell.XXXXXX")
+trap 'rm -rf "$stage"' EXIT
+/usr/bin/codesign --verify --deep --strict "$app"
+/usr/bin/tar -czf "$stage/shell.tar.gz" --uid 0 --gid 0 --numeric-owner --no-mac-metadata --no-xattrs \
+    --exclude Contents/Resources/Wine -C "$app" Contents
+/bin/ln "$stage/shell.tar.gz" "$archive"

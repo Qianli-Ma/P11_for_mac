@@ -1,0 +1,50 @@
+--- dlls/shell32/shlexec.c	2026-12-26 21:51:53
++++ dlls/shell32/shlexec.c	2026-12-26 21:51:53
+@@ -1635,6 +1635,29 @@
+ /*************************************************************************
+  *	SHELL_execute [Internal]
+  */
++/* Match P11's downloaded chat files before Wine resolves a file association. */
++static BOOL p11_attachment_path(const SHELLEXECUTEINFOW *sei, WCHAR *path, DWORD capacity)
++{
++    static const WCHAR profiles[] = L"\\Documents\\penglab_data\\Profiles\\";
++    static const WCHAR cache[] = L"\\Cache\\chat\\file\\";
++    WCHAR *user, *profile, *end;
++    DWORD len, attributes;
++    if (!sei->lpFile || (sei->lpVerb && *sei->lpVerb && wcsicmp(sei->lpVerb, L"open")) ||
++        (sei->lpParameters && *sei->lpParameters) ||
++        (sei->fMask & (SEE_MASK_IDLIST | SEE_MASK_CLASSALL))) return FALSE;
++    len = GetFullPathNameW(sei->lpFile, capacity, path, NULL);
++    if (!len || len >= capacity || wcsnicmp(path, L"C:\\users\\", 9)) return FALSE;
++    user = path + 9;
++    if (!(profile = wcschr(user, '\\')) || profile == user ||
++        wcsnicmp(profile, profiles, ARRAY_SIZE(profiles) - 1)) return FALSE;
++    profile += ARRAY_SIZE(profiles) - 1;
++    if (!(end = wcschr(profile, '\\')) || end == profile ||
++        wcsnicmp(end, cache, ARRAY_SIZE(cache) - 1)) return FALSE;
++    attributes = GetFileAttributesW(path);
++    return attributes != INVALID_FILE_ATTRIBUTES &&
++           !(attributes & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT));
++}
++
+ static BOOL SHELL_execute( LPSHELLEXECUTEINFOW sei, SHELL_ExecuteW32 execfunc )
+ {
+     static const DWORD unsupportedFlags =
+@@ -1665,6 +1688,17 @@
+                 debugstr_w(sei_tmp.lpClass) : "not used");
+ 
+     sei->hProcess = NULL;
++
++    if (p11_attachment_path(sei, wcmdBuffer, ARRAY_SIZE(wcmdBuffer)))
++    {
++        static const WCHAR browser[] = L"\"C:\\windows\\system32\\winebrowser.exe\" -nohome \"";
++        WCHAR command[ARRAY_SIZE(browser) + ARRAY_SIZE(wcmdBuffer) + 1];
++        lstrcpyW(command, browser);
++        lstrcatW(command, wcmdBuffer);
++        lstrcatW(command, L"\"");
++        TRACE("P11 native attachment open\n");
++        return execfunc(command, NULL, FALSE, &sei_tmp, sei) > 32;
++    }
+ 
+     /* make copies of all path/command strings */
+     if (!sei_tmp.lpFile)
