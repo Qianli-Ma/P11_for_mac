@@ -10,6 +10,8 @@ concurrency: release-${{ github.ref }}
 
 jobs:
   release:
+    # A rerun keeps the original actor's privileges, so check who requested it too.
+    if: github.actor_id == '5152235' && github.triggering_actor == 'Qianli-Ma'
     runs-on: macos-15
     timeout-minutes: 350
     environment: release
