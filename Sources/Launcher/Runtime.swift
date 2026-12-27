@@ -13,6 +13,14 @@ enum WineEngine: String {
     case wine10 = "10.0"
     case wine11 = "11.0"
 
+    static func portableEngine(for identifier: String?) -> Self? {
+        switch identifier {
+        case "org.p11.client.portable.wine10": return .wine10
+        case "org.p11.client.portable.wine11": return .wine11
+        default: return nil
+        }
+    }
+
     static var recommended: Self {
         if #available(macOS 26.4, *) { return .wine11 }
         return .wine10
@@ -45,7 +53,10 @@ struct Runtime {
 
     var prefix: URL { root.appendingPathComponent("prefix", isDirectory: true) }
     var engineDirectory: URL {
-        cacheRoot.appendingPathComponent("Wine/\(settings.WineVersion)-\(settings.WineSHA256)")
+        if WineEngine.portableEngine(for: bundle.bundleIdentifier) != nil {
+            return bundle.bundleURL.appendingPathComponent("Contents/Resources/Engine")
+        }
+        return cacheRoot.appendingPathComponent("Wine/\(settings.WineVersion)-\(settings.WineSHA256)")
     }
     private let enginePath = "MetalSharp-Wine.app/Contents/MacOS/wine"
 
@@ -81,6 +92,9 @@ struct Runtime {
         guard let selected = WineEngine(rawValue: settings.WineVersion), engine == nil || selected == engine else {
             throw LauncherFailure("Wine 版本配置不匹配：\(settings.WineVersion)。")
         }
+        if let embedded = WineEngine.portableEngine(for: bundle.bundleIdentifier), selected != embedded {
+            throw LauncherFailure("独立版的应用标识与内置 Wine 版本不一致。")
+        }
         self.engine = selected
         if selected == .wine11 {
             guard #available(macOS 26.4, *) else {
@@ -97,6 +111,9 @@ struct Runtime {
             try verifyEngine()
             report("已载入 Wine \(settings.WineVersion)", 1)
             return
+        }
+        guard WineEngine.portableEngine(for: bundle.bundleIdentifier) == nil else {
+            throw LauncherFailure("独立版缺少内置 Wine，请恢复完整应用。")
         }
         let cache = engineDirectory.deletingLastPathComponent()
         let staging = cache.appendingPathComponent(".prepare-" + UUID().uuidString)
@@ -184,6 +201,12 @@ struct Runtime {
                 try fm.removeItem(at: docs)
                 try fm.createDirectory(at: docs, withIntermediateDirectories: false)
             }
+        }
+        if WineEngine.portableEngine(for: bundle.bundleIdentifier) != nil {
+            report("正在准备鹏实 e", nil)
+            let programs = prefix.appendingPathComponent("drive_c/Program Files (x86)")
+            try Self.run("/usr/bin/tar", ["-xf", installer.path, "-C", programs.path], action: "展开客户端")
+            return programs.appendingPathComponent("penglab/penglab.exe")
         }
         if let client = try await installCompatiblePackage(installer, report: report) { return client }
         let prior = Set(try clientCandidates())

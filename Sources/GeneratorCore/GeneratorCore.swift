@@ -27,7 +27,7 @@ enum GeneratorCore {
     }
 
     private struct Installation {
-        let binding: AppBinding
+        let binding: AppBinding?
         let runtime: Runtime
         let identity: stat
     }
@@ -51,20 +51,34 @@ enum GeneratorCore {
               fm.isExecutableFile(atPath: target.appendingPathComponent("Contents/MacOS/P11").path) else {
             throw conflict
         }
-        let binding: AppBinding
-        if info.CFBundleIdentifier.hasPrefix(AppBinding.identifierPrefix) {
-            binding = try AppBinding.read(at: target, identifier: info.CFBundleIdentifier)
-        } else if info.CFBundleIdentifier == "org.p11.launcher" {
-            binding = try legacyBinding(for: target)
+        let binding: AppBinding?
+        let runtime: Runtime
+        if WineEngine.portableEngine(for: info.CFBundleIdentifier) != nil {
+            guard bundle.bundleIdentifier == info.CFBundleIdentifier,
+                  let payload = bundle.url(forResource: "PengLab", withExtension: "tar"),
+                  try payload.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true else {
+                throw conflict
+            }
+            let root = try Runtime.storageDirectory(named: info.CFBundleIdentifier)
+            binding = nil
+            runtime = try Runtime(bundle: bundle, root: root, cacheRoot: root)
         } else {
-            throw conflict
+            let existing: AppBinding
+            if info.CFBundleIdentifier.hasPrefix(AppBinding.identifierPrefix) {
+                existing = try AppBinding.read(at: target, identifier: info.CFBundleIdentifier)
+            } else if info.CFBundleIdentifier == "org.p11.launcher" {
+                existing = try legacyBinding(for: target)
+            } else {
+                throw conflict
+            }
+            binding = existing
+            runtime = try existing.runtime(bundle: bundle)
         }
-        let runtime = try binding.runtime(bundle: bundle)
         guard ["system.reg", "user.reg"].allSatisfy({
             fm.isReadableFile(atPath: runtime.prefix.appendingPathComponent($0).path)
         }), try runtime.recordedClient() != nil else {
             throw LauncherFailure("这个应用缺少原有客户端或 Windows 资料。请从备份恢复原资料目录，或选择其他文件夹重新导出。\n"
-                                  + binding.dataPath)
+                                  + runtime.root.path)
         }
         return Installation(binding: binding, runtime: runtime, identity: identity)
     }
@@ -153,7 +167,7 @@ enum GeneratorCore {
             throw LauncherFailure("目标应用不存在。请选择成品所在的文件夹。")
         }
         try verifyGenerator()
-        let lock = try ClientDataLock(installed.binding.data)
+        let lock = try ClientDataLock(installed.runtime.root)
         defer { withExtendedLifetime(lock) {} }
         try Runtime.run("/usr/bin/codesign", ["--verify", "--deep", "--strict", target.path], action: "验证现有应用")
         guard fm.isExecutableFile(atPath: installed.runtime.wine.path) else {
@@ -163,12 +177,15 @@ enum GeneratorCore {
         try await requireStopped(at: target, runtime: installed.runtime)
         let staging = try ReleaseInstall.stagingDirectory(beside: target)
         defer { ReleaseInstall.clean(staging) }
-        let runtime = try installed.binding.runtime(bundle: .main, engine: installed.runtime.engine)
-        if runtime.engineDirectory != installed.runtime.engineDirectory ||
-           runtime.settings.WineCDHash != installed.runtime.settings.WineCDHash {
-            try await runtime.prepareCache(report: report)
+        let runtime: Runtime
+        if let binding = installed.binding {
+            runtime = try binding.runtime(bundle: .main, engine: installed.runtime.engine)
+            if runtime.engineDirectory != installed.runtime.engineDirectory ||
+               runtime.settings.WineCDHash != installed.runtime.settings.WineCDHash {
+                try await runtime.prepareCache(report: report)
+            }
         } else {
-            report("正在复用已校验的 Wine \(runtime.settings.WineVersion)", nil)
+            runtime = installed.runtime
         }
         let candidate = try assemble(installed.binding, runtime: runtime, in: staging, report: report)
         try await requireStopped(at: target, runtime: installed.runtime)
@@ -179,7 +196,7 @@ enum GeneratorCore {
             throw LauncherFailure("目标应用在更新期间发生变化。请重新确认目标后重试。")
         }
         try ReleaseInstall.exchange(target, candidate)
-        ClientIcon.recordDockIcon(in: installed.binding.data, for: target)
+        ClientIcon.recordDockIcon(in: runtime.root, for: target)
     }
 
     private static func verifyGenerator() throws {
@@ -201,10 +218,10 @@ enum GeneratorCore {
         }
     }
 
-    private static func assemble(_ binding: AppBinding, runtime: Runtime, in staging: URL,
+    private static func assemble(_ binding: AppBinding?, runtime: Runtime, in staging: URL,
                                  report: StatusReport) throws -> URL {
         report("正在组装鹏实 e", nil)
-        let generator = runtime.bundle
+        let generator = Bundle.main
         guard let template = generator.url(forResource: "ClientTemplate", withExtension: "tar.gz"),
               let layout = generator.url(forResource: "copy-wine-layout", withExtension: nil) else {
             throw LauncherFailure("P11 Packager 缺少客户端组件。请重新下载完整的打包工具。")
@@ -222,9 +239,23 @@ enum GeneratorCore {
         let plist = candidate.appendingPathComponent("Contents/Info.plist")
         try Runtime.run("/usr/bin/plutil", ["-replace", "LSMinimumSystemVersion", "-string",
                                             runtime.engine.minimumSystem, plist.path], action: "设置系统要求")
-        try Runtime.run("/usr/bin/plutil", ["-replace", "CFBundleIdentifier", "-string", binding.identifier, plist.path],
+        guard let identifier = binding?.identifier ?? runtime.bundle.bundleIdentifier else {
+            throw LauncherFailure("缺少客户端标识。")
+        }
+        try Runtime.run("/usr/bin/plutil", ["-replace", "CFBundleIdentifier", "-string", identifier, plist.path],
                         action: "设置客户端标识")
-        try binding.write(in: candidate)
+        if let binding {
+            try binding.write(in: candidate)
+        } else {
+            // Keep the standalone app self-contained, including its first-launch payload.
+            let original = runtime.bundle.bundleURL.appendingPathComponent("Contents/Resources")
+            for name in ["Engine", "PengLab.tar", "Generic.icns"] {
+                let destination = resources.appendingPathComponent(name)
+                if name == "Generic.icns" { try fm.removeItem(at: destination) }
+                try Runtime.run("/bin/cp", ["-cR", original.appendingPathComponent(name).path, destination.path],
+                                action: "保留独立版资源")
+            }
+        }
         let engine = runtime.engineDirectory.appendingPathComponent("MetalSharp-Wine.app")
         try Runtime.run("/bin/sh", [layout.path, engine.path, candidate.path], action: "组装并验证 Wine")
         // The shipped template is signed before Wine is available.

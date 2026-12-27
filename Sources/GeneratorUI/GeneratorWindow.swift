@@ -266,7 +266,7 @@ final class GeneratorWindow: NSObject, NSApplicationDelegate, NSWindowDelegate {
             if exportButton.isEnabled { window.defaultButtonCell = exportButton.cell as? NSButtonCell }
         case .installed(let engine):
             engineButton.selectItem(at: engine == .wine10 ? 0 : 1)
-            targetHint.stringValue = "此处已有 APP，可直接更新并保留用户资料。"
+            targetHint.stringValue = "此处已有 APP，更新会保留资料和 Wine 版本，并使用本机临时签名。"
             updateButton.isEnabled = !busy
             if updateButton.isEnabled { window.defaultButtonCell = updateButton.cell as? NSButtonCell }
         case .unavailable(let reason):

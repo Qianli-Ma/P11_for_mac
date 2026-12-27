@@ -76,7 +76,13 @@ final class Launcher: NSObject, NSApplicationDelegate {
         setBusy(false)
         do {
             let runtime: Runtime
-            if generated {
+            if let id = Bundle.main.bundleIdentifier, WineEngine.portableEngine(for: id) != nil {
+                let root = try Runtime.storageDirectory(named: id)
+                try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true,
+                                                        attributes: [.posixPermissions: 0o700])
+                dataLock = try ClientDataLock(root)
+                runtime = try Runtime(bundle: .main, root: root, cacheRoot: root)
+            } else if generated {
                 let binding = try AppBinding.read(from: .main)
                 dataLock = try ClientDataLock(binding.data)
                 runtime = try binding.runtime(bundle: .main)
@@ -90,7 +96,15 @@ final class Launcher: NSObject, NSApplicationDelegate {
             if !generated, let installer = try ReleaseInstall.selectedInstaller(in: CommandLine.arguments) {
                 startInstall(installer, runtime: runtime)
             } else if client != nil { open() }
-            else if generated {
+            else if WineEngine.portableEngine(for: Bundle.main.bundleIdentifier) != nil {
+                guard let archive = Bundle.main.url(forResource: "PengLab", withExtension: "tar") else {
+                    throw LauncherFailure("缺少客户端程序。")
+                }
+                guard !FileManager.default.fileExists(atPath: runtime.prefix.path) else {
+                    throw LauncherFailure("初始化未完成，请检查资料目录：\(runtime.root.path)")
+                }
+                startInstall(archive, runtime: runtime)
+            } else if generated {
                 throw LauncherFailure("找不到原有客户端。请恢复原资料目录，或使用 P11 Packager 重新导出。")
             }
             else { finish("选择本机 Windows 安装包以开始安装。") }
