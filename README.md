@@ -125,7 +125,7 @@ P11 Packager 借助 Wine 在 Mac 上运行 Windows 版鹏实 e。只需在本机
 <details>
 <summary>构建依赖、打包命令与发行签名</summary>
 
-准备好 Xcode 命令行工具、Homebrew 和 Python 3，在仓库根目录运行以下命令。
+准备好含 macOS 26 或更高版本 SDK 的 Xcode 命令行工具、Homebrew 和 Python 3。编译 Wine 菜单组件需要新版 SDK，Packager 最低仍支持 macOS 15。在仓库根目录运行以下命令。
 
 ```sh
 brew install mingw-w64 bison gettext
