@@ -12,7 +12,8 @@ jobs:
   release:
     # A rerun keeps the original actor's privileges, so check who requested it too.
     if: github.actor_id == '5152235' && github.triggering_actor == 'Qianli-Ma'
-    runs-on: macos-15
+    # Wine links winemac.so against ntdll, which needs posix_spawnattr_set_4k_page_size_np in the 26.5 SDK.
+    runs-on: macos-26
     timeout-minutes: 350
     environment: release
     permissions:
@@ -40,9 +41,6 @@ jobs:
           if grep -Fxq "$GITHUB_REF_NAME" "$RUNNER_TEMP/releases"; then exit 1; fi
           test "$(uname -m)" = arm64
       - name: Build Wine components
-        # Wine links winemac.so against ntdll, which needs the macOS 26 SDK.
-        env:
-          DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
         run: |
           brew install bison gettext mingw-w64
           command -v x86_64-w64-mingw32-gcc
