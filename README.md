@@ -23,7 +23,7 @@ P11 Packager 发行包包含打包工具和通用素材。请自行准备官方 
 
 ## 更新日志
 
-- **开发中** 支持原位更新内置 Wine 10.0 和 11.0 的独立版。
+- **开发中** 支持原位更新内置 Wine 10.0 和 11.0 的独立版。在菜单栏右侧点「鹏实 e → 关于鹏实 e Mac」，可查看 Mac 版本和构建号、当前 Windows 客户端版本、打包工具、Wine 内核、打包方式、应用签名和系统版本。
 
 - **[1.2.2](https://github.com/Qianli-Ma/P11_for_mac/releases/tag/v1.2.2)** 每次启动自动检查更新。切换到新导出目录时重新按系统版本选择 Wine。
 - **[1.2.1](https://github.com/Qianli-Ma/P11_for_mac/releases/tag/v1.2.1)** 支持 macOS 15 和双引擎。聊天缓存的文件打开请求交给 macOS 默认应用处理。首次公开发布。

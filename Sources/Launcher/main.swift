@@ -24,7 +24,7 @@ final class Launcher: NSObject, NSApplicationDelegate {
             if process != nil && statusItem == nil {
                 NSApp.setActivationPolicy(.accessory)
                 let menu = NSMenu()
-                addOpenItem(to: menu, shortcut: "")
+                addClientItems(to: menu, shortcut: "")
                 if !generated {
                     menu.addItem(withTitle: "检查启动器更新…", action: #selector(checkUpdate), keyEquivalent: "").target = self
                 }
@@ -66,7 +66,7 @@ final class Launcher: NSObject, NSApplicationDelegate {
         let appMenu = NSMenu()
         let menuRoot = menu.addItem(withTitle: appName, action: nil, keyEquivalent: "")
         menuRoot.submenu = appMenu
-        addOpenItem(to: appMenu, shortcut: generated ? "" : ",")
+        addClientItems(to: appMenu, shortcut: generated ? "" : ",")
         if !generated {
             appMenu.addItem(withTitle: "使用已安装客户端图标", action: #selector(useClientIcon), keyEquivalent: "").target = self
         }
@@ -114,10 +114,21 @@ final class Launcher: NSObject, NSApplicationDelegate {
         }
     }
 
-    private func addOpenItem(to menu: NSMenu, shortcut: String) {
+    private func addClientItems(to menu: NSMenu, shortcut: String) {
+        if generated {
+            menu.addItem(withTitle: "关于鹏实 e Mac", action: #selector(showAbout), keyEquivalent: "").target = self
+            menu.addItem(.separator())
+        }
         let title = generated ? "打开 " + appName : "启动器窗口"
         let action = generated ? #selector(open) : #selector(showWindow)
         menu.addItem(withTitle: title, action: action, keyEquivalent: shortcut).target = self
+    }
+
+    @objc private func showAbout() {
+        guard let runtime else { return }
+        let alert = ClientAbout.alert(runtime: runtime, client: client)
+        NSApp.activate()
+        alert.runModal()
     }
 
     private func configureLauncherWindow() {
