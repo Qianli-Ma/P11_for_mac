@@ -5,6 +5,7 @@ import UniformTypeIdentifiers
 final class Launcher: NSObject, NSApplicationDelegate {
     private let generated = Bundle.main.bundleIdentifier?.hasPrefix(AppBinding.identifierPrefix) == true
     private var dataLock: ClientDataLock?
+    private var workActivity: NSObjectProtocol?
     private var appName: String { generated ? "鹏实 e" : "P11" }
     private lazy var window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 500, height: 250),
                                   styleMask: [.titled, .closable, .miniaturizable], backing: .buffered, defer: false)
@@ -20,10 +21,12 @@ final class Launcher: NSObject, NSApplicationDelegate {
     private var client: URL?
     private var statusItem: NSStatusItem?
     private var updateStatus: String?
+    private var menuClient: NSRunningApplication?
     private var process: Process? {
         didSet {
+            updateActivity()
             if process != nil && statusItem == nil {
-                NSApp.setActivationPolicy(.accessory)
+                if !generated { NSApp.setActivationPolicy(.accessory) }
                 let menu = NSMenu()
                 addClientItems(to: menu, shortcut: "")
                 if !generated {
@@ -58,6 +61,9 @@ final class Launcher: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         let notifications = NSWorkspace.shared.notificationCenter
+        DistributedNotificationCenter.default().addObserver(
+            self, selector: #selector(requestMenu(_:)), name: .init("org.p11.client.request-menu"),
+            object: String(getpid()), suspensionBehavior: .deliverImmediately)
         notifications.addObserver(self, selector: #selector(clientDidHide(_:)),
                                   name: NSWorkspace.didHideApplicationNotification, object: nil)
         for name in [NSWorkspace.didUnhideApplicationNotification, NSWorkspace.didActivateApplicationNotification] {
@@ -92,10 +98,13 @@ final class Launcher: NSObject, NSApplicationDelegate {
                 runtime = try Runtime()
             }
             self.runtime = runtime
-            do { try ClientIcon.restore(cache: runtime.root) }
-            catch { iconError = error.localizedDescription }
             client = try runtime.recordedClient()
-            if WineEngine.portableEngine(for: runtime.bundle.bundleIdentifier) != nil {
+            let standalone = WineEngine.portableEngine(for: runtime.bundle.bundleIdentifier) != nil
+            if !standalone || client != nil {
+                do { try ClientIcon.restore(cache: runtime.root) }
+                catch { iconError = error.localizedDescription }
+            }
+            if standalone {
                 setBusy(true)
                 Task { await startStandalone(runtime) }
             } else if !generated, let installer = try ReleaseInstall.selectedInstaller(in: CommandLine.arguments) {
@@ -115,7 +124,7 @@ final class Launcher: NSObject, NSApplicationDelegate {
     private func startStandalone(_ runtime: Runtime) async {
         do {
             if try !StandaloneUpdate.isLocallySigned(at: runtime.bundle.bundleURL) {
-                updateStatus = "正在检查独立版更新"
+                updateStatus = "正在检查独立安装版更新"
                 if try await StandaloneUpdate.installAtLaunch(runtime: runtime) {
                     setBusy(false)
                     NSApp.terminate(nil)
@@ -124,7 +133,7 @@ final class Launcher: NSObject, NSApplicationDelegate {
                 updateStatus = "本次启动已检查 GitHub，暂无新版本。"
             }
         } catch {
-            let message = "独立版自动更新失败，继续使用当前版本。\(error.localizedDescription)"
+            let message = "独立安装版自动更新失败，继续使用当前版本。\(error.localizedDescription)"
             updateStatus = message
             NSLog("%@", message)
         }
@@ -289,11 +298,15 @@ final class Launcher: NSObject, NSApplicationDelegate {
             stopWatcher()
         }
         setBusy(true)
-        progressStatus("正在读取安装包图标", nil)
+        let standalone = WineEngine.portableEngine(for: runtime.bundle.bundleIdentifier) != nil
         iconError = nil
-        do { try ClientIcon.install(from: installer, cache: runtime.root) }
-        catch { iconError = error.localizedDescription }
-        badge.image = NSApp.applicationIconImage
+        // The standalone payload is a tar archive. Only the extracted EXE has an icon.
+        if !standalone {
+            progressStatus("正在读取安装包图标", nil)
+            do { try ClientIcon.install(from: installer, cache: runtime.root) }
+            catch { iconError = error.localizedDescription }
+            badge.image = NSApp.applicationIconImage
+        }
         let report = reporter()
         let work = Task.detached {
             if shouldStop { try runtime.shutdown() }
@@ -309,7 +322,7 @@ final class Launcher: NSObject, NSApplicationDelegate {
             }
             try runtime.remember(selected)
             client = selected
-            if iconError != nil {
+            if standalone || iconError != nil {
                 do {
                     try ClientIcon.install(from: selected, cache: runtime.root)
                     iconError = nil
@@ -380,6 +393,9 @@ final class Launcher: NSObject, NSApplicationDelegate {
                     hiddenWindow = nil
                 } else {
                     try Bridge.show(runtime, client: client)
+                }
+                if generated, let app = NSRunningApplication(processIdentifier: process.processIdentifier) {
+                    focusClient(app)
                 }
             } catch { reportFailure(error.localizedDescription) }
             return
@@ -506,20 +522,31 @@ final class Launcher: NSObject, NSApplicationDelegate {
         clientQuitRequested = false
     }
 
-    private func keepClientDockItem() {
-        // Finder may promote the supervisor when reopening the same bundle.
-        if generated, process?.isRunning == true, NSApp.activationPolicy() == .regular {
-            NSApp.setActivationPolicy(.accessory)
+    // Keep the menu on the launcher while the Wine window receives keystrokes.
+    @objc private func requestMenu(_ note: Notification) {
+        guard !quitting, let pid = note.userInfo?["clientPID"] as? Int32,
+              pid == process?.processIdentifier, let app = NSRunningApplication(processIdentifier: pid),
+              app.isActive, !NSRunningApplication.current.ownsMenuBar else { return }
+        menuClient = app
+        if !NSRunningApplication.current.activate(from: app) {
+            menuClient = nil
+            NSLog("无法切换到鹏实 e 菜单")
         }
     }
 
     func applicationDidBecomeActive(_ notification: Notification) {
-        keepClientDockItem()
+        guard let app = menuClient else { return }
+        menuClient = nil
+        focusClient(app)
+    }
+
+    private func focusClient(_ app: NSRunningApplication) {
+        NSApp.yieldActivation(to: app)
+        if !app.activate(from: .current) { NSLog("无法将输入焦点交还鹏实 e 客户端") }
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
         if generated {
-            keepClientDockItem()
             // Finder can deliver another reopen before Wine creates its first window.
             if !busy && !quitting { open() }
             return false
@@ -530,6 +557,10 @@ final class Launcher: NSObject, NSApplicationDelegate {
             if !busy && !hasVisibleWindows && client != nil { open() }
         }
         return true
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        if let workActivity { ProcessInfo.processInfo.endActivity(workActivity) }
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
@@ -545,7 +576,7 @@ final class Launcher: NSObject, NSApplicationDelegate {
         setBusy(true)
         progressStatus("正在退出客户端", nil)
         let clientProcess = process
-        Task.detached { [weak self] in
+        Task.detached(priority: .userInitiated) { [weak self] in
             let result = Result { try runtime.shutdown(clientProcess: clientProcess) }
             // AppKit waits for terminateLater in modal-panel mode.
             RunLoop.main.perform(inModes: [.common, .modalPanel]) {
@@ -572,8 +603,22 @@ final class Launcher: NSObject, NSApplicationDelegate {
         }
     }
 
+    // Wine owns the window. The launcher must still receive Quit while it manages that session.
+    private func updateActivity() {
+        guard generated else { return }
+        if busy || process != nil {
+            guard workActivity == nil else { return }
+            workActivity = ProcessInfo.processInfo.beginActivity(
+                options: .userInitiatedAllowingIdleSystemSleep, reason: "管理鹏实 e 客户端会话")
+        } else if let workActivity {
+            ProcessInfo.processInfo.endActivity(workActivity)
+            self.workActivity = nil
+        }
+    }
+
     private func setBusy(_ value: Bool) {
         busy = value
+        updateActivity()
         select.isEnabled = !value && runtime != nil
         openClient.isHidden = client == nil
         openClient.isEnabled = !value

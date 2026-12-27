@@ -13,7 +13,7 @@ enum Bridge {
         // The client hosting the COM file dialog is x64. Leave the 32-bit installer's dialog alone.
         let dll = runtime.prefix.appendingPathComponent("drive_c/windows/system32/macfiledlg.dll")
         try Data(contentsOf: resources.appendingPathComponent("macfiledlg.dll")).write(to: dll, options: .atomic)
-        try run(runtime, ["reg", "import", resources.appendingPathComponent("Display.reg").path, "/reg:64"])
+        try runtime.applyDisplaySettings()
         if runtime.bundle.bundleIdentifier?.hasPrefix(AppBinding.identifierPrefix) == true {
             // Only the P11 client uses the rebuilt shell. The signed Wine cache stays intact.
             let shell = resources.appendingPathComponent("shell32.dll")

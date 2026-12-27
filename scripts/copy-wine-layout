@@ -16,3 +16,4 @@ done
 ln -s wine.app/Contents/MacOS/wine "$layout/lib/wine/aarch64-unix/wine"
 /usr/bin/codesign --verify --deep --strict "$layout/lib/wine/aarch64-unix/wine.app"
 /usr/bin/codesign --verify --strict "$layout/lib/wine/aarch64-unix/ntdll.so"
+/bin/sh "$(dirname "$0")/install-client-menu" "$engine" "$2"

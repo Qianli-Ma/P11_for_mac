@@ -7,12 +7,13 @@ struct StandaloneUpdate {
     let build: Int
     let archive: URL
     let signature: URL
+    private let includesMenu: Bool
 
     @concurrent
     static func installAtLaunch(runtime: Runtime) async throws -> Bool {
         let installed = runtime.bundle.bundleURL.resolvingSymlinksInPath()
         guard let patch = try await lookup(runtime: runtime, source: runtime.bundle) else {
-            NSLog("P11 独立版 Wine %@ 已检查，无新构建", runtime.engine.rawValue)
+            NSLog("P11 独立安装版 Wine %@ 已检查，无新构建", runtime.engine.rawValue)
             return false
         }
         let root = try ReleaseInstall.stagingDirectory(beside: installed)
@@ -23,7 +24,7 @@ struct StandaloneUpdate {
                 throw ReleaseIssue("原 Wine 会话仍在运行，请退出后再试。")
             }
             try ReleaseInstall.install(staged: staged, installed: installed, root: root)
-            NSLog("P11 独立版已验证构建 %d，准备替换并重启", patch.build)
+            NSLog("P11 独立安装版已验证构建 %d，准备替换并重启", patch.build)
             return true
         } catch {
             ReleaseInstall.clean(root)
@@ -54,32 +55,40 @@ struct StandaloneUpdate {
         let data = try await LauncherRelease.download(endpoint, session: session)
         let release = try JSONDecoder().decode(LauncherRelease.self, from: data)
         let installed = try Version(at: runtime.bundle.bundleURL)
-        guard let current = Int(installed.CFBundleVersion), current > 0 else { throw ReleaseIssue("独立版构建号无效。") }
+        guard let current = Int(installed.CFBundleVersion), current > 0 else { throw ReleaseIssue("独立安装版构建号无效。") }
         return try select(in: release, engine: runtime.engine, current: current)
     }
 
     static func select(in release: LauncherRelease, engine: WineEngine, current: Int) throws -> Self? {
-        guard !release.draft, release.tag_name == tag else { throw ReleaseIssue("独立版更新源不匹配。") }
-        let prefix = engine == .wine10 ? "P11-Wine10-b" : "P11-Wine11-b"
-        let builds = try release.assets.compactMap { asset -> Int? in
+        guard !release.draft, release.tag_name == tag else { throw ReleaseIssue("独立安装版更新源不匹配。") }
+        // Older updaters extract only five files, so menu patches use a distinct prefix.
+        let variant = engine == .wine10 ? "Wine10-b" : "Wine11-b"
+        let menuPrefix = "P11-Menu-" + variant
+        let prefixes = ["P11-" + variant, menuPrefix]
+        var packages = [Int: String]()
+        for asset in release.assets {
             let name = asset.name
-            guard name.hasPrefix(prefix), name.hasSuffix(".zip") else { return nil }
+            guard name.hasSuffix(".zip"), let prefix = prefixes.first(where: { name.hasPrefix($0) }) else { continue }
             let number = name.dropFirst(prefix.count).dropLast(4)
             guard let build = Int(number), build > 0, String(build) == number else {
-                throw ReleaseIssue("独立版更新包的构建号无效：\(name)")
+                throw ReleaseIssue("独立安装版更新包的构建号无效：\(name)")
             }
-            return build
+            guard packages.updateValue(name, forKey: build) == nil else {
+                throw ReleaseIssue("Wine \(engine.rawValue) 的构建 \(build) 有多个独立安装版更新包。")
+            }
         }
-        guard let build = builds.max() else { throw ReleaseIssue("缺少 Wine \(engine.rawValue) 的独立版更新包。") }
+        guard let (build, name) = packages.max(by: { $0.key < $1.key }) else {
+            throw ReleaseIssue("缺少 Wine \(engine.rawValue) 的独立安装版更新包。")
+        }
         guard build > current else { return nil }
-        let name = "\(prefix)\(build).zip"
-        return try Self(build: build, archive: release.asset(name), signature: release.asset(name + ".sig"))
+        return try Self(build: build, archive: release.asset(name), signature: release.asset(name + ".sig"),
+                        includesMenu: name.hasPrefix(menuPrefix))
     }
 
     @concurrent
     func stage(runtime: Runtime, source: Bundle, in root: URL) async throws -> URL {
         guard let key = source.url(forResource: "UpdatePublicKey", withExtension: "txt") else {
-            throw ReleaseIssue("找不到独立版更新公钥。")
+            throw ReleaseIssue("找不到独立安装版更新公钥。")
         }
         let configuration = URLSessionConfiguration.ephemeral
         configuration.timeoutIntervalForRequest = 12
@@ -90,7 +99,7 @@ struct StandaloneUpdate {
         async let sig = LauncherRelease.download(signature, session: session)
         let bytes = try await (zip, sig)
         try ReleaseInstall.verify(archive: bytes.0, signature: bytes.1, publicKey: Data(contentsOf: key))
-        NSLog("P11 独立版 %@ 已验签，%d 字节", archive.lastPathComponent, bytes.0.count)
+        NSLog("P11 独立安装版 %@ 已验签，%d 字节", archive.lastPathComponent, bytes.0.count)
         return try assemble(bytes.0, runtime: runtime, in: root)
     }
 
@@ -98,29 +107,34 @@ struct StandaloneUpdate {
         let app = runtime.bundle
         let version = try Version(at: app.bundleURL).CFBundleShortVersionString
         guard let id = app.bundleIdentifier, WineEngine.portableEngine(for: id) == runtime.engine else {
-            throw ReleaseIssue("无法确认原独立版的应用标识和版本。")
+            throw ReleaseIssue("无法确认原独立安装版的应用标识和版本。")
         }
         let rule = "anchor apple generic and certificate 1[field.1.2.840.113635.100.6.2.6] "
             + "and certificate leaf[field.1.2.840.113635.100.6.1.13] "
             + "and certificate leaf[subject.OU] = \"GGM8M63XBU\" and identifier \"\(id)\""
         let check = ["--verify", "--deep", "--strict", "-R=" + rule]
-        try Runtime.run("/usr/bin/codesign", check + [app.bundlePath], action: "验证原独立版 Developer ID")
+        try Runtime.run("/usr/bin/codesign", check + [app.bundlePath], action: "验证原独立安装版 Developer ID")
         let zip = root.appendingPathComponent("patch.zip")
         try verifiedArchive.write(to: zip, options: .withoutOverwriting)
         let staged = root.appendingPathComponent(app.bundleURL.lastPathComponent)
-        try Runtime.run("/bin/cp", ["-cR", app.bundlePath, staged.path], action: "复制原独立版")
-        // Only replace signed launcher files. The Wine engine, EXE archive and data stay local.
-        let files = ["Contents/Info.plist", "Contents/MacOS/P11", "Contents/Helpers/relaunch",
+        try Runtime.run("/bin/cp", ["-cR", app.bundlePath, staged.path], action: "复制原独立安装版")
+        // Only the launcher's thin Wine layout changes. Keep the verified engine intact.
+        var files = ["Contents/Info.plist", "Contents/MacOS/P11", "Contents/Helpers/relaunch",
                      "Contents/Resources/UpdatePublicKey.txt", "Contents/_CodeSignature/CodeResources"]
+        if includesMenu {
+            files += ["Contents/Resources/Wine/lib/wine/aarch64-unix/winemac.so",
+                      "Contents/Resources/Wine/lib/wine/aarch64-windows/winemac.drv",
+                      "Contents/Resources/Wine/lib/wine/i386-windows/winemac.drv"]
+        }
         try Runtime.run("/usr/bin/unzip", ["-oq", zip.path] + files + ["-d", staged.path],
-                        action: "展开独立版更新包")
-        try Runtime.run("/usr/bin/codesign", check + [staged.path], action: "验证重组后的独立版和 Developer ID")
+                        action: "展开独立安装版更新包")
+        try Runtime.run("/usr/bin/codesign", check + [staged.path], action: "验证重组后的独立安装版和 Developer ID")
         guard let candidate = Bundle(url: staged), candidate.bundleIdentifier == id,
               candidate.object(forInfoDictionaryKey: "CFBundleVersion") as? String == String(build),
               candidate.object(forInfoDictionaryKey: "LSMinimumSystemVersion") as? String == runtime.engine.minimumSystem,
               let next = candidate.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String,
               try LauncherVersion(next) >= LauncherVersion(version) else {
-            throw ReleaseIssue("独立版更新包的标识、系统要求或版本不匹配。")
+            throw ReleaseIssue("独立安装版更新包的标识、系统要求或版本不匹配。")
         }
         return staged
     }
@@ -133,7 +147,7 @@ struct StandaloneUpdate {
               SecCodeCopySigningInformation(code, [], &info) == errSecSuccess,
               let fields = info as? [String: Any],
               let flags = fields[kSecCodeInfoFlags as String] as? UInt32 else {
-            throw ReleaseIssue("无法识别独立版签名。")
+            throw ReleaseIssue("无法识别独立安装版签名。")
         }
         return SecCodeSignatureFlags(rawValue: flags).contains(.adhoc)
     }

@@ -18,7 +18,7 @@ id=$(plutil -extract CFBundleIdentifier raw "$info")
 case "$id" in
     org.p11.client.portable.wine10) wine=10 ;;
     org.p11.client.portable.wine11) wine=11 ;;
-    *) fail "原应用不是可更新的独立版。" ;;
+    *) fail "原应用不是可更新的独立安装版。" ;;
 esac
 signer='anchor apple generic and certificate 1[field.1.2.840.113635.100.6.2.6] and certificate leaf[field.1.2.840.113635.100.6.1.13] and certificate leaf[subject.OU] = "GGM8M63XBU"'
 requirement="$signer and identifier \"$id\""
@@ -34,7 +34,7 @@ build=$(plutil -extract CFBundleVersion raw "$source/Info.plist")
 version=$(plutil -extract CFBundleShortVersionString raw "$source/Info.plist")
 [[ "$previous" =~ ^[1-9][0-9]*$ && "$build" =~ ^[1-9][0-9]*$ && "$build" -gt "$previous" ]] ||
     fail "构建号必须是递增的正整数（$previous → $build）。"
-archive="P11-Wine$wine-b$build.zip"
+archive="P11-Menu-Wine$wine-b$build.zip"
 for file in "鹏实 e.app" "$archive" "$archive.sig"; do
     [[ ! -e "$out/$file" && ! -L "$out/$file" ]] || fail "目标已存在：$out/$file"
 done
@@ -48,17 +48,23 @@ cp "$source/Helpers/relaunch" "$app/Contents/Helpers/relaunch"
 cp "$source/Resources/UpdatePublicKey.txt" "$app/Contents/Resources/UpdatePublicKey.txt"
 plutil -replace CFBundleShortVersionString -string "$version" "$app/Contents/Info.plist"
 plutil -replace CFBundleVersion -string "$build" "$app/Contents/Info.plist"
+/bin/sh "$source/Resources/install-client-menu" "$resources/Engine/MetalSharp-Wine.app" "$app"
 signing=(--force --sign "$P11_SIGN_IDENTITY" --options runtime --timestamp)
-codesign "${signing[@]}" "$app/Contents/Helpers/relaunch"
-codesign --verify --strict -R="$signer" "$app/Contents/Helpers/relaunch"
+for binary in Contents/Helpers/relaunch Contents/Resources/Wine/lib/wine/aarch64-unix/winemac.so; do
+    codesign "${signing[@]}" "$app/$binary"
+    codesign --verify --strict -R="$signer" "$app/$binary"
+done
 codesign "${signing[@]}" "$app"
 codesign --verify --deep --strict -R="$requirement" "$app"
 
-# Only these five files are distributed. Wine and the Windows payload stay local.
+# Ship only the launcher and menu drivers. Keep the full engine and Windows payload local.
 (
     cd "$app"
-    zip -q -9 "$stage/$archive" Contents/Info.plist Contents/MacOS/P11 Contents/Helpers/relaunch \
-        Contents/Resources/UpdatePublicKey.txt Contents/_CodeSignature/CodeResources
+    zip -q -9 -MM "$stage/$archive" Contents/Info.plist Contents/MacOS/P11 Contents/Helpers/relaunch \
+        Contents/Resources/UpdatePublicKey.txt Contents/_CodeSignature/CodeResources \
+        Contents/Resources/Wine/lib/wine/aarch64-unix/winemac.so \
+        Contents/Resources/Wine/lib/wine/aarch64-windows/winemac.drv \
+        Contents/Resources/Wine/lib/wine/i386-windows/winemac.drv
 )
 xcrun swift -module-cache-path "$project/build/modules" "$project/scripts/update-sign.swift" sign \
     "$key" "$stage/$archive" "$app/Contents/Resources/UpdatePublicKey.txt"

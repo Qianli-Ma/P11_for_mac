@@ -28,7 +28,7 @@ enum GeneratorCore {
     @MainActor
     static func update(target: URL, progress: @escaping (String, Double?) -> Void) async throws -> Bool {
         let updated = try await replace(at: AppBinding.path(for: target), report: reporter(progress))
-        progress(updated ? "已更新鹏实 e" : "此独立版暂无可用的签名更新。", 1)
+        progress(updated ? "已更新鹏实 e" : "独立安装版暂无可用的签名更新。", 1)
         return updated
     }
 
@@ -151,7 +151,7 @@ enum GeneratorCore {
         }
         try runtime.remember(client)
         report("正在结束安装会话", nil)
-        try runtime.shutdown(clientProcess: nil)
+        try runtime.finishInstallation()
         report("正在生成应用图标", nil)
         let iconNotice = makeIcon(installer: input, client: client, data: data)
         if let iconNotice {
@@ -199,11 +199,11 @@ enum GeneratorCore {
         }
         let candidate: URL
         if installed.signedUpdates {
-            report("正在检查 GitHub 独立版更新", nil)
+            report("正在检查 GitHub 独立安装版更新", nil)
             guard let patch = try await StandaloneUpdate.lookup(runtime: installed.runtime, source: .main) else {
                 return false
             }
-            report("正在下载并验证独立版签名更新包", nil)
+            report("正在下载并验证独立安装版签名更新包", nil)
             candidate = try await patch.stage(runtime: installed.runtime, source: .main, in: staging)
         } else {
             candidate = try assemble(installed.binding, runtime: runtime, in: staging, report: report)
@@ -277,7 +277,7 @@ enum GeneratorCore {
                 let destination = resources.appendingPathComponent(name)
                 if name == "Generic.icns" { try fm.removeItem(at: destination) }
                 try Runtime.run("/bin/cp", ["-cR", original.appendingPathComponent(name).path, destination.path],
-                                action: "保留独立版资源")
+                                action: "保留独立安装版资源")
             }
         }
         let engine = runtime.engineDirectory.appendingPathComponent("MetalSharp-Wine.app")

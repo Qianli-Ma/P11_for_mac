@@ -30,7 +30,15 @@ enum ClientIcon {
         }
         try save(image, to: cachedIcon)
         recordDockIcon(in: cache)
-        NSApp.applicationIconImage = NSImage(cgImage: image, size: NSSize(width: 1024, height: 1024))
+        NSApp.applicationIconImage = applicationImage(NSBitmapImageRep(cgImage: image))
+    }
+
+    static func applicationImage(_ bitmap: NSBitmapImageRep) -> NSImage {
+        // Keep the full 1024-pixel bitmap. A 1024-point image makes AppKit redraw it at 2048 pixels on Retina.
+        bitmap.size = NSSize(width: 128, height: 128)
+        let icon = NSImage(size: bitmap.size)
+        icon.addRepresentation(bitmap)
+        return icon
     }
 
     static func save(_ image: CGImage, to cachedIcon: URL) throws {
@@ -53,8 +61,8 @@ enum ClientIcon {
             }
             return
         }
-        guard let image = NSImage(contentsOf: url) else { throw IconFailure("无法读取本地缓存图标") }
-        NSApp.applicationIconImage = image
+        guard let bitmap = NSBitmapImageRep(data: try Data(contentsOf: url)) else { throw IconFailure("无法读取本地缓存图标") }
+        NSApp.applicationIconImage = applicationImage(bitmap)
     }
 
     static func normalized(_ source: CGImage) throws -> CGImage {

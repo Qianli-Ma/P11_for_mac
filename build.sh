@@ -7,7 +7,10 @@ if [[ -n "${P11_SIGN_IDENTITY:-}" ]]; then
     signing+=(--options runtime --timestamp)
 fi
 mkdir -p build dist
-if [[ ! -f build/shell32-10.0.dll || ! -f build/shell32-11.0.dll ]]; then
+if [[ ! -f build/shell32-10.0.dll || ! -f build/shell32-11.0.dll ||
+      ! -f build/winemac-10.0.so || ! -f build/winemac-11.0.so ||
+      scripts/client-menu.patch -nt build/winemac-10.0.so ||
+      scripts/client-menu.patch -nt build/winemac-11.0.so ]]; then
     scripts/build-attachment-shell.sh
 fi
 stage=$(mktemp -d "$PWD/build/stage.XXXXXX")
@@ -46,18 +49,19 @@ cp Resources/Info.plist "$client"
 plutil -replace CFBundleExecutable -string P11 "$client/Info.plist"
 plutil -replace CFBundleName -string "鹏实 e" "$client/Info.plist"
 plutil -replace CFBundleDisplayName -string "鹏实 e" "$client/Info.plist"
-# Finder must not promote the supervisor to a second Dock app on reopen.
-plutil -insert LSUIElement -bool true "$client/Info.plist"
 plutil -insert NSDockTilePlugIn -string P11Dock.docktileplugin "$client/Info.plist"
 cp Native/Picker/Info.plist "$picker/Contents"
 cp LICENSE Resources/Settings.plist "$res"
 cp Resources/Wine10.plist "$generator/Resources/"
 for version in 10.0 11.0; do
     cp "build/shell32-$version.dll" "$generator/Resources/"
+    cp "build/winemac-$version.so" "$generator/Resources/"
+    codesign "${signing[@]}" "$generator/Resources/winemac-$version.so"
 done
-cp LICENSE Resources/{Settings.plist,UpdatePublicKey.txt} scripts/copy-wine-layout "$generator/Resources/"
+cp LICENSE Resources/{Settings.plist,UpdatePublicKey.txt} scripts/{copy-wine-layout,install-client-menu} "$generator/Resources/"
 # Wine's registry import expects a Windows UTF-16LE byte-order mark.
 { printf '\377\376'; iconv -f UTF-8 -t UTF-16LE Resources/Display.reg; } > "$res/Display.reg"
+cp "$res/Display.reg" "$generator/Resources/"
 scripts/build-icon.sh "$res/Generic.icns"
 cp "$res/Generic.icns" "$generator/Resources/"
 scripts/build-dock-plugin.sh "$client_template"

@@ -93,7 +93,7 @@ struct Runtime {
             throw LauncherFailure("Wine 版本配置不匹配：\(settings.WineVersion)。")
         }
         if let embedded = WineEngine.portableEngine(for: bundle.bundleIdentifier), selected != embedded {
-            throw LauncherFailure("独立版的应用标识与内置 Wine 版本不一致。")
+            throw LauncherFailure("独立安装版的应用标识与内置 Wine 版本不一致。")
         }
         self.engine = selected
         if selected == .wine11 {
@@ -113,7 +113,7 @@ struct Runtime {
             return
         }
         guard WineEngine.portableEngine(for: bundle.bundleIdentifier) == nil else {
-            throw LauncherFailure("独立版缺少内置 Wine，请恢复完整应用。")
+            throw LauncherFailure("独立安装版缺少内置 Wine，请恢复完整应用。")
         }
         let cache = engineDirectory.deletingLastPathComponent()
         let staging = cache.appendingPathComponent(".prepare-" + UUID().uuidString)
@@ -192,6 +192,34 @@ struct Runtime {
 
     func install(_ installer: URL, report: StatusReport) async throws -> URL? {
         report("正在准备 Windows 环境", nil)
+        if WineEngine.portableEngine(for: bundle.bundleIdentifier) != nil {
+            // Extract beside the prefix so tar never writes into a drive Wine is still creating.
+            let staging = root.appendingPathComponent(".install-" + UUID().uuidString)
+            try fm.createDirectory(at: staging, withIntermediateDirectories: false)
+            defer {
+                do { try fm.removeItem(at: staging) }
+                catch { NSLog("清理客户端暂存目录失败：%@", error.localizedDescription) }
+            }
+            async let unpack: Void = Self.run("/usr/bin/tar", ["-xf", installer.path, "-C", staging.path],
+                                              action: "展开客户端")
+            try initializeWine()
+            report("正在应用显示设置", nil)
+            try finishInstallation()
+            try await unpack
+            let destination = prefix.appendingPathComponent("drive_c/Program Files (x86)/penglab")
+            try fm.moveItem(at: staging.appendingPathComponent("penglab"), to: destination)
+            return destination.appendingPathComponent("penglab.exe")
+        }
+        try initializeWine()
+        if let client = try await installCompatiblePackage(installer, report: report) { return client }
+        let prior = Set(try clientCandidates())
+        report("请在安装程序窗口完成安装，或选择取消", nil)
+        try runInstallStep(wineProcess([installer.path], directory: installer.deletingLastPathComponent()), action: "客户端安装程序")
+        let added = Set(try clientCandidates()).subtracting(prior)
+        return added.count == 1 ? added.first : nil
+    }
+
+    private func initializeWine() throws {
         try runInstallStep(wineProcess(["wineboot", "-i"], directory: root), action: "初始化 Wine")
         // New Wine profiles link Documents to the real home, which would mix client sessions.
         let users = prefix.appendingPathComponent("drive_c/users")
@@ -202,18 +230,20 @@ struct Runtime {
                 try fm.createDirectory(at: docs, withIntermediateDirectories: false)
             }
         }
-        if WineEngine.portableEngine(for: bundle.bundleIdentifier) != nil {
-            report("正在准备鹏实 e", nil)
-            let programs = prefix.appendingPathComponent("drive_c/Program Files (x86)")
-            try Self.run("/usr/bin/tar", ["-xf", installer.path, "-C", programs.path], action: "展开客户端")
-            return programs.appendingPathComponent("penglab/penglab.exe")
+    }
+
+    func finishInstallation() throws {
+        // Wine's first desktop can retain its original scale until the session ends.
+        try applyDisplaySettings()
+        try shutdown(clientProcess: nil)
+    }
+
+    func applyDisplaySettings() throws {
+        guard let display = bundle.url(forResource: "Display", withExtension: "reg") else {
+            throw LauncherFailure("缺少显示设置文件 Display.reg。")
         }
-        if let client = try await installCompatiblePackage(installer, report: report) { return client }
-        let prior = Set(try clientCandidates())
-        report("请在安装程序窗口完成安装，或选择取消", nil)
-        try runInstallStep(wineProcess([installer.path], directory: installer.deletingLastPathComponent()), action: "客户端安装程序")
-        let added = Set(try clientCandidates()).subtracting(prior)
-        return added.count == 1 ? added.first : nil
+        try wait(wineProcess(["reg", "import", display.path, "/reg:64"], directory: root),
+                 action: "应用 Wine 显示设置")
     }
 
     private func runInstallStep(_ task: Process, action: String) throws {

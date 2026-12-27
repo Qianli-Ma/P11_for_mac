@@ -1,0 +1,56 @@
+--- dlls/winemac.drv/cocoa_app.m
++++ dlls/winemac.drv/cocoa_app.m
+@@ -21,6 +21,7 @@
+ /* WineForge-Internal: fullscreen/native-window-v1. */
+
+ #import "config.h"
++#include <unistd.h>
+ #import "macdrv.h"
+
+ #import "cocoa_app.h"
+@@ -412,16 +413,23 @@
+             NSString* title;
+             NSMenuItem* item;
+
++            // An accessory app can reach this method for every new window.
++            static dispatch_once_t activity;
++            if (!enable_app_nap)
++            {
++                dispatch_once(&activity, ^{
++                    [[[NSProcessInfo processInfo] beginActivityWithOptions:NSActivityUserInitiatedAllowingIdleSystemSleep
++                                                                    reason:@"Running Windows program"] retain]; // intentional leak
++                });
++            }
++
++            NSRunningApplication *parent = [NSRunningApplication runningApplicationWithProcessIdentifier:getppid()];
++            if ([parent.bundleIdentifier hasPrefix:@"org.p11.client."]) return;
++
+             [NSApp setActivationPolicy:NSApplicationActivationPolicyRegular];
+
+             if (activateIfTransformed)
+                 [self tryToActivateIgnoringOtherApps:YES];
+-
+-            if (!enable_app_nap)
+-            {
+-                [[[NSProcessInfo processInfo] beginActivityWithOptions:NSActivityUserInitiatedAllowingIdleSystemSleep
+-                                                                reason:@"Running Windows program"] retain]; // intentional leak
+-            }
+
+             mainMenu = [[[NSMenu alloc] init] autorelease];
+
+@@ -2413,5 +2421,15 @@
+     {
+         fkeys_apply();
+
++        /* Keep the Wine window active once the launcher has acquired the menu bar. */
++        NSRunningApplication *parent = [NSRunningApplication runningApplicationWithProcessIdentifier:getppid()];
++        if (NSApp.active && !parent.ownsMenuBar && [parent.bundleIdentifier hasPrefix:@"org.p11.client."])
++        {
++            [NSApp yieldActivationToApplication:parent];
++            [NSDistributedNotificationCenter.defaultCenter postNotificationName:@"org.p11.client.request-menu"
++                object:@(parent.processIdentifier).stringValue userInfo:@{@"clientPID": @(getpid())}
++                deliverImmediately:YES];
++        }
++
+         NSNumber* displayID;
+         NSDictionary* modesToRealize = [latentDisplayModes autorelease];

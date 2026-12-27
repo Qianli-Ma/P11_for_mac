@@ -8,16 +8,20 @@ func fail(_ message: String) -> Never {
 }
 
 guard CommandLine.arguments.count == 2 else {
-    fail("用法：check-client-quit 已启动的独立鹏实 e.app")
+    fail("用法：check-client-quit 已启动的自行打包版.app")
 }
 
 let target = URL(fileURLWithPath: CommandLine.arguments[1]).standardizedFileURL.path
 let related = NSWorkspace.shared.runningApplications.filter {
     $0.executableURL?.standardizedFileURL.path.hasPrefix(target + "/") == true
 }
-guard let supervisor = related.first(where: { $0.executableURL?.lastPathComponent == "P11" }),
+guard let supervisor = related.first(where: {
+          $0.executableURL?.lastPathComponent == "P11" && $0.activationPolicy == .regular
+      }),
       let client = related.first(where: {
-          $0.executableURL?.lastPathComponent == "wine" && $0.activationPolicy == .regular
+          // The launcher uses this symlink. Browser helpers run the resolved Wine executable.
+          $0.executableURL?.standardizedFileURL.path == target + "/Contents/MacOS/wine"
+              && $0.activationPolicy == .accessory
       }) else {
     fail("找不到正在运行的 P11 主管和 Wine 客户端")
 }

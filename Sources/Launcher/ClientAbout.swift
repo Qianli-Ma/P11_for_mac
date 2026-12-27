@@ -15,7 +15,7 @@ enum ClientAbout {
             ("Windows 客户端", clientVersion(client)),
             ("打包工具", "P11 Packager \(version)"),
             ("Wine 内核", "MetalSharp Wine \(runtime.engine.rawValue)"),
-            ("打包方式", portable ? "内置 Wine 独立版" : "本机导出版"),
+            ("打包方式", portable ? "独立安装版" : "自行打包版"),
             ("应用签名", signature(at: bundle.bundleURL)),
             ("当前系统", "macOS \(macOS)")
         ]

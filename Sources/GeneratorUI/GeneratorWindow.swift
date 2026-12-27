@@ -272,7 +272,7 @@ final class GeneratorWindow: NSObject, NSApplicationDelegate, NSWindowDelegate {
         case .installed(let engine, let signedUpdates):
             engineButton.selectItem(at: engine == .wine10 ? 0 : 1)
             targetHint.stringValue = signedUpdates
-                ? "独立版将从 GitHub 获取签名更新包，保留 Developer ID 签名、资料和 Wine 版本。"
+                ? "独立安装版将从 GitHub 获取签名更新包，保留 Developer ID 签名、资料和 Wine 版本。"
                 : "此处已有 APP，更新会保留资料和 Wine 版本，并使用本机临时签名。"
             updateButton.isEnabled = !busy
             if updateButton.isEnabled { window.defaultButtonCell = updateButton.cell as? NSButtonCell }
