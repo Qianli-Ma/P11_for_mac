@@ -11,7 +11,7 @@ final class GeneratorWindow: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     private enum TargetState {
         case empty
-        case installed(WineEngine)
+        case installed(WineEngine, signedUpdates: Bool)
         case unavailable(String)
     }
 
@@ -132,6 +132,7 @@ final class GeneratorWindow: NSObject, NSApplicationDelegate, NSWindowDelegate {
         let engine: WineEngine = engineButton.indexOfSelectedItem == 0 ? .wine10 : .wine11
         runClientOperation("导出") { target, report in
             try await GeneratorCore.export(target: target, installer: installer, engine: engine, progress: report)
+            return true
         }
     }
 
@@ -143,13 +144,14 @@ final class GeneratorWindow: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     private func runClientOperation(_ action: String,
-                                    work: @escaping (URL, @escaping @Sendable (String, Double?) -> Void) async throws -> Void) {
+                                    work: @escaping (URL, @escaping @Sendable (String, Double?) -> Void) async throws -> Bool) {
         let destination = target
         let report = begin("正在\(action) APP")
         let completion = Mutex<String?>(nil)
         Task {
+            let didInstall: Bool
             do {
-                try await work(destination) { message, fraction in
+                didInstall = try await work(destination) { message, fraction in
                     completion.withLock { $0 = fraction == 1 ? message : nil }
                     report(message, fraction)
                 }
@@ -162,6 +164,7 @@ final class GeneratorWindow: NSObject, NSApplicationDelegate, NSWindowDelegate {
             targetState = inspect(destination)
             // The core can include an icon fallback explanation in its final progress message.
             let summary = completion.withLock { $0 } ?? "\(action)完成"
+            guard didInstall else { finish(summary); return }
             showStage("正在打开 APP", fraction: nil)
             do {
                 _ = try await NSWorkspace.shared.openApplication(at: destination, configuration: .init())
@@ -239,7 +242,9 @@ final class GeneratorWindow: NSObject, NSApplicationDelegate, NSWindowDelegate {
             guard try parent.resourceValues(forKeys: [.isDirectoryKey]).isDirectory == true else {
                 return .unavailable("目标位置不是文件夹。")
             }
-            if let engine = try GeneratorCore.installedEngine(target: target) { return .installed(engine) }
+            if let client = try GeneratorCore.installedClient(target: target) {
+                return .installed(client.engine, signedUpdates: client.signedUpdates)
+            }
             return .empty
         } catch {
             return .unavailable(error.localizedDescription)
@@ -264,9 +269,11 @@ final class GeneratorWindow: NSObject, NSApplicationDelegate, NSWindowDelegate {
                 : "安装包已就绪，可导出到此文件夹。"
             exportButton.isEnabled = !busy && installer != nil
             if exportButton.isEnabled { window.defaultButtonCell = exportButton.cell as? NSButtonCell }
-        case .installed(let engine):
+        case .installed(let engine, let signedUpdates):
             engineButton.selectItem(at: engine == .wine10 ? 0 : 1)
-            targetHint.stringValue = "此处已有 APP，更新会保留资料和 Wine 版本，并使用本机临时签名。"
+            targetHint.stringValue = signedUpdates
+                ? "独立版将从 GitHub 获取签名更新包，保留 Developer ID 签名、资料和 Wine 版本。"
+                : "此处已有 APP，更新会保留资料和 Wine 版本，并使用本机临时签名。"
             updateButton.isEnabled = !busy
             if updateButton.isEnabled { window.defaultButtonCell = updateButton.cell as? NSButtonCell }
         case .unavailable(let reason):

@@ -9,7 +9,7 @@
 <key>CFBundleName</key><string>P11 Packager</string>
 <key>CFBundleDisplayName</key><string>P11 Packager</string>
 <key>CFBundleShortVersionString</key><string>1.2.2</string>
-<key>CFBundleVersion</key><string>16</string>
+<key>CFBundleVersion</key><string>18</string>
 <key>CFBundleIconFile</key><string>Generic.icns</string>
 <key>LSMinimumSystemVersion</key><string>15.0</string>
 <key>NSHighResolutionCapable</key><true/>

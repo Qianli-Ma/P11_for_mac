@@ -3,7 +3,7 @@ import Security
 
 enum ClientAbout {
     @MainActor
-    static func alert(runtime: Runtime, client: URL?) -> NSAlert {
+    static func alert(runtime: Runtime, client: URL?, updateStatus: String?) -> NSAlert {
         let bundle = runtime.bundle
         let version = bundle.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "版本缺失"
         let build = bundle.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "构建号缺失"
@@ -35,6 +35,7 @@ enum ClientAbout {
         alert.icon = NSApp.applicationIconImage
         alert.messageText = "鹏实 e for Mac"
         alert.informativeText = "版本 \(version)（构建 \(build)）"
+        if let updateStatus { alert.informativeText += "\n" + updateStatus }
         alert.accessoryView = grid
         alert.addButton(withTitle: "好")
         return alert

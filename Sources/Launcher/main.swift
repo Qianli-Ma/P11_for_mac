@@ -19,6 +19,7 @@ final class Launcher: NSObject, NSApplicationDelegate {
     private var runtime: Runtime?
     private var client: URL?
     private var statusItem: NSStatusItem?
+    private var updateStatus: String?
     private var process: Process? {
         didSet {
             if process != nil && statusItem == nil {
@@ -32,6 +33,7 @@ final class Launcher: NSObject, NSApplicationDelegate {
                 menu.addItem(withTitle: "退出 " + appName, action: #selector(NSApplication.terminate(_:)), keyEquivalent: "").target = NSApp
                 let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
                 item.button?.title = appName
+                item.button?.toolTip = updateStatus
                 item.menu = menu
                 statusItem = item
             } else if process == nil, let item = statusItem {
@@ -93,18 +95,13 @@ final class Launcher: NSObject, NSApplicationDelegate {
             do { try ClientIcon.restore(cache: runtime.root) }
             catch { iconError = error.localizedDescription }
             client = try runtime.recordedClient()
-            if !generated, let installer = try ReleaseInstall.selectedInstaller(in: CommandLine.arguments) {
+            if WineEngine.portableEngine(for: runtime.bundle.bundleIdentifier) != nil {
+                setBusy(true)
+                Task { await startStandalone(runtime) }
+            } else if !generated, let installer = try ReleaseInstall.selectedInstaller(in: CommandLine.arguments) {
                 startInstall(installer, runtime: runtime)
             } else if client != nil { open() }
-            else if WineEngine.portableEngine(for: Bundle.main.bundleIdentifier) != nil {
-                guard let archive = Bundle.main.url(forResource: "PengLab", withExtension: "tar") else {
-                    throw LauncherFailure("缺少客户端程序。")
-                }
-                guard !FileManager.default.fileExists(atPath: runtime.prefix.path) else {
-                    throw LauncherFailure("初始化未完成，请检查资料目录：\(runtime.root.path)")
-                }
-                startInstall(archive, runtime: runtime)
-            } else if generated {
+            else if generated {
                 throw LauncherFailure("找不到原有客户端。请恢复原资料目录，或使用 P11 Packager 重新导出。")
             }
             else { finish("选择本机 Windows 安装包以开始安装。") }
@@ -112,6 +109,38 @@ final class Launcher: NSObject, NSApplicationDelegate {
             reportFailure(error.localizedDescription)
             if generated { NSApp.terminate(nil) }
         }
+    }
+
+    // Check once while holding the data lock, before starting any Wine processes.
+    private func startStandalone(_ runtime: Runtime) async {
+        do {
+            if try !StandaloneUpdate.isLocallySigned(at: runtime.bundle.bundleURL) {
+                updateStatus = "正在检查独立版更新"
+                if try await StandaloneUpdate.installAtLaunch(runtime: runtime) {
+                    setBusy(false)
+                    NSApp.terminate(nil)
+                    return
+                }
+                updateStatus = "本次启动已检查 GitHub，暂无新版本。"
+            }
+        } catch {
+            let message = "独立版自动更新失败，继续使用当前版本。\(error.localizedDescription)"
+            updateStatus = message
+            NSLog("%@", message)
+        }
+        setBusy(false)
+        if client != nil { open(); return }
+        guard let archive = runtime.bundle.url(forResource: "PengLab", withExtension: "tar") else {
+            reportFailure("缺少客户端程序。")
+            NSApp.terminate(nil)
+            return
+        }
+        guard !FileManager.default.fileExists(atPath: runtime.prefix.path) else {
+            reportFailure("初始化未完成，请检查资料目录：\(runtime.root.path)")
+            NSApp.terminate(nil)
+            return
+        }
+        startInstall(archive, runtime: runtime)
     }
 
     private func addClientItems(to menu: NSMenu, shortcut: String) {
@@ -126,7 +155,7 @@ final class Launcher: NSObject, NSApplicationDelegate {
 
     @objc private func showAbout() {
         guard let runtime else { return }
-        let alert = ClientAbout.alert(runtime: runtime, client: client)
+        let alert = ClientAbout.alert(runtime: runtime, client: client, updateStatus: updateStatus)
         NSApp.activate()
         alert.runModal()
     }

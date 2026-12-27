@@ -23,7 +23,7 @@ mkdir -p "$generator"/{MacOS,Resources,Helpers} "$client/MacOS" "$picker/Content
 swiftc=(xcrun swiftc -O -target arm64-apple-macos15.0 -module-cache-path "$PWD/build/modules")
 
 "${swiftc[@]}" Sources/GeneratorUI/*.swift Sources/GeneratorCore/*.swift \
-    Sources/Launcher/{Runtime,CompatibilityInstall}.swift Sources/Icons/*.swift Sources/Updates/Release.swift \
+    Sources/Launcher/{Runtime,CompatibilityInstall}.swift Sources/Icons/*.swift Sources/Updates/{Release,StandaloneUpdate}.swift \
     -o "$generator/MacOS/$name"
 "${swiftc[@]}" Sources/{Launcher,Icons,Updates,Bridge}/*.swift Sources/GeneratorCore/AppBinding.swift \
     -o "$client/MacOS/P11"

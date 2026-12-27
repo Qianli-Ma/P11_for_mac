@@ -40,7 +40,7 @@ struct LauncherRelease: Decodable {
 
     var versionText: String { tag_name.hasPrefix("v") ? String(tag_name.dropFirst()) : tag_name }
 
-    static func latest(in app: Bundle) async throws -> Self? {
+    static func repositoryURL(in app: Bundle) throws -> URL {
         guard let configURL = app.url(forResource: "Settings", withExtension: "plist") else {
             throw ReleaseIssue("找不到 Settings.plist。")
         }
@@ -54,7 +54,11 @@ struct LauncherRelease: Decodable {
         guard segments.count == 2, segments.allSatisfy({ part in
             !part.isEmpty && part != "." && part != ".." && part.unicodeScalars.allSatisfy(allowed.contains)
         }) else { throw ReleaseIssue("ReleaseRepository 格式应为 owner/repo。") }
-        let repoURL = URL(string: "https://api.github.com/repos/\(repo)")!
+        return URL(string: "https://api.github.com/repos/\(repo)")!
+    }
+
+    static func latest(in app: Bundle) async throws -> Self? {
+        let repoURL = try repositoryURL(in: app)
         let (data, response) = try await URLSession.shared.data(from: repoURL.appendingPathComponent("releases/latest"))
         guard let http = response as? HTTPURLResponse else { throw ReleaseIssue("GitHub 未返回 HTTP 响应。") }
         if http.statusCode == 404 {
@@ -67,8 +71,8 @@ struct LauncherRelease: Decodable {
         return release
     }
 
-    static func download(_ url: URL, delegate: URLSessionTaskDelegate? = nil) async throws -> Data {
-        let (bytes, response) = try await URLSession.shared.data(from: url, delegate: delegate)
+    static func download(_ url: URL, session: URLSession = .shared, delegate: URLSessionTaskDelegate? = nil) async throws -> Data {
+        let (bytes, response) = try await session.data(from: url, delegate: delegate)
         guard let http = response as? HTTPURLResponse, http.statusCode == 200 else {
             let status = (response as? HTTPURLResponse)?.statusCode.description ?? "无 HTTP 状态码"
             throw ReleaseIssue("获取 \(url.lastPathComponent) 失败（\(status)）。")
@@ -92,8 +96,7 @@ private struct UpdateSettings: Decodable {
 enum ReleaseInstall {
     static let archiveName = "P11-Packager-macOS-arm64.zip"
 
-    static func verifyAndStage(archive: Data, signature: Data, publicKey: Data, at directory: URL,
-                               identifier: String, version: String) throws -> URL {
+    static func verify(archive: Data, signature: Data, publicKey: Data) throws {
         guard let publicBytes = Data(base64Encoded: publicKey),
               let signatureBytes = Data(base64Encoded: signature)
         else { throw ReleaseIssue("发行签名格式无效。") }
@@ -101,6 +104,11 @@ enum ReleaseInstall {
         guard key.isValidSignature(signatureBytes, for: archive) else {
             throw ReleaseIssue("发行签名校验失败。")
         }
+    }
+
+    static func verifyAndStage(archive: Data, signature: Data, publicKey: Data, at directory: URL,
+                               identifier: String, version: String) throws -> URL {
+        try verify(archive: archive, signature: signature, publicKey: publicKey)
         let zip = directory.appendingPathComponent("release.zip")
         try archive.write(to: zip, options: .withoutOverwriting)
         let expanded = directory.appendingPathComponent("unpacked")

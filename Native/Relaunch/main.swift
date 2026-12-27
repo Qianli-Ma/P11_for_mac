@@ -24,7 +24,7 @@ do {
         open.arguments = openArgs
         try open.run()
         open.waitUntilExit()
-        guard open.terminationStatus == 0 else { throw ReleaseIssue("无法重新打开 P11 Packager。") }
+        guard open.terminationStatus == 0 else { throw ReleaseIssue("无法重新打开 \(installed.lastPathComponent)。") }
     } catch {
         try ReleaseInstall.exchange(installed, staged)
         throw error
@@ -32,7 +32,7 @@ do {
     ReleaseInstall.clean(root)
 } catch {
     let alert = NSAlert()
-    alert.messageText = "P11 Packager 安装失败"
+    alert.messageText = "\(installed.lastPathComponent) 更新失败"
     alert.informativeText = error.localizedDescription + "\n请检查安装位置的写入权限。暂存目录：" + root.path
     alert.runModal()
     exit(1)

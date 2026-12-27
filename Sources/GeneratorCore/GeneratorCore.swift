@@ -10,7 +10,12 @@ enum GeneratorCore {
     }
 
     static func installedEngine(target: URL) throws -> WineEngine? {
-        try installation(at: AppBinding.path(for: target))?.runtime.engine
+        try installedClient(target: target)?.engine
+    }
+
+    static func installedClient(target: URL) throws -> (engine: WineEngine, signedUpdates: Bool)? {
+        guard let client = try installation(at: AppBinding.path(for: target)) else { return nil }
+        return (client.runtime.engine, client.signedUpdates)
     }
 
     @MainActor
@@ -21,15 +26,17 @@ enum GeneratorCore {
     }
 
     @MainActor
-    static func update(target: URL, progress: @escaping (String, Double?) -> Void) async throws {
-        try await replace(at: AppBinding.path(for: target), report: reporter(progress))
-        progress("已更新鹏实 e", 1)
+    static func update(target: URL, progress: @escaping (String, Double?) -> Void) async throws -> Bool {
+        let updated = try await replace(at: AppBinding.path(for: target), report: reporter(progress))
+        progress(updated ? "已更新鹏实 e" : "此独立版暂无可用的签名更新。", 1)
+        return updated
     }
 
     private struct Installation {
         let binding: AppBinding?
         let runtime: Runtime
         let identity: stat
+        let signedUpdates: Bool
     }
 
     private struct AppInfo: Decodable {
@@ -53,6 +60,7 @@ enum GeneratorCore {
         }
         let binding: AppBinding?
         let runtime: Runtime
+        let signedUpdates: Bool
         if WineEngine.portableEngine(for: info.CFBundleIdentifier) != nil {
             guard bundle.bundleIdentifier == info.CFBundleIdentifier,
                   let payload = bundle.url(forResource: "PengLab", withExtension: "tar"),
@@ -62,6 +70,7 @@ enum GeneratorCore {
             let root = try Runtime.storageDirectory(named: info.CFBundleIdentifier)
             binding = nil
             runtime = try Runtime(bundle: bundle, root: root, cacheRoot: root)
+            signedUpdates = try !StandaloneUpdate.isLocallySigned(at: target)
         } else {
             let existing: AppBinding
             if info.CFBundleIdentifier.hasPrefix(AppBinding.identifierPrefix) {
@@ -73,6 +82,7 @@ enum GeneratorCore {
             }
             binding = existing
             runtime = try existing.runtime(bundle: bundle)
+            signedUpdates = false
         }
         guard ["system.reg", "user.reg"].allSatisfy({
             fm.isReadableFile(atPath: runtime.prefix.appendingPathComponent($0).path)
@@ -80,7 +90,7 @@ enum GeneratorCore {
             throw LauncherFailure("这个应用缺少原有客户端或 Windows 资料。请从备份恢复原资料目录，或选择其他文件夹重新导出。\n"
                                   + runtime.root.path)
         }
-        return Installation(binding: binding, runtime: runtime, identity: identity)
+        return Installation(binding: binding, runtime: runtime, identity: identity, signedUpdates: signedUpdates)
     }
 
     private static func legacyBinding(for target: URL) throws -> AppBinding {
@@ -161,7 +171,7 @@ enum GeneratorCore {
     }
 
     @concurrent
-    private static func replace(at target: URL, report: @escaping StatusReport) async throws {
+    private static func replace(at target: URL, report: @escaping StatusReport) async throws -> Bool {
         report("正在确认客户端与资料归属", nil)
         guard let installed = try installation(at: target) else {
             throw LauncherFailure("目标应用不存在。请选择成品所在的文件夹。")
@@ -174,7 +184,7 @@ enum GeneratorCore {
             throw LauncherFailure("找不到原应用的 Wine 缓存。请先打开原应用恢复 Wine，再重试更新。")
         }
         try installed.runtime.verifyEngine()
-        try await requireStopped(at: target, runtime: installed.runtime)
+        try await requireStopped(at: target, installation: installed)
         let staging = try ReleaseInstall.stagingDirectory(beside: target)
         defer { ReleaseInstall.clean(staging) }
         let runtime: Runtime
@@ -187,8 +197,18 @@ enum GeneratorCore {
         } else {
             runtime = installed.runtime
         }
-        let candidate = try assemble(installed.binding, runtime: runtime, in: staging, report: report)
-        try await requireStopped(at: target, runtime: installed.runtime)
+        let candidate: URL
+        if installed.signedUpdates {
+            report("正在检查 GitHub 独立版更新", nil)
+            guard let patch = try await StandaloneUpdate.lookup(runtime: installed.runtime, source: .main) else {
+                return false
+            }
+            report("正在下载并验证独立版签名更新包", nil)
+            candidate = try await patch.stage(runtime: installed.runtime, source: .main, in: staging)
+        } else {
+            candidate = try assemble(installed.binding, runtime: runtime, in: staging, report: report)
+        }
+        try await requireStopped(at: target, installation: installed)
         try Task.checkCancellation()
         var current = stat()
         guard lstat(target.path, &current) == 0, current.st_dev == installed.identity.st_dev,
@@ -197,6 +217,7 @@ enum GeneratorCore {
         }
         try ReleaseInstall.exchange(target, candidate)
         ClientIcon.recordDockIcon(in: runtime.root, for: target)
+        return true
     }
 
     private static func verifyGenerator() throws {
@@ -207,14 +228,17 @@ enum GeneratorCore {
                         action: "验证 P11 Packager")
     }
 
-    private static func requireStopped(at target: URL, runtime: Runtime) async throws {
+    private static func requireStopped(at target: URL, installation: Installation) async throws {
         let running = await MainActor.run {
             NSWorkspace.shared.runningApplications.contains {
                 !$0.isTerminated && $0.bundleURL?.resolvingSymlinksInPath().path == target.path
             }
         }
-        guard !running, try runtime.waitForWineExit(timeout: .seconds(1)) else {
-            throw LauncherFailure("鹏实 e 或该应用的 Wine 会话仍在运行。请正常退出后重新点击「更新 APP」。")
+        guard !running else { throw LauncherFailure("请先正常退出鹏实 e，再点击「更新 APP」。") }
+        // Launching the embedded wineserver for the first time after replacement can take over 10 s.
+        let timeout = DispatchTimeInterval.seconds(installation.signedUpdates ? 30 : 1)
+        guard try installation.runtime.waitForWineExit(timeout: timeout) else {
+            throw LauncherFailure("未能确认 Wine 会话已退出。请确认已正常退出鹏实 e，再点击「更新 APP」。")
         }
     }
 
