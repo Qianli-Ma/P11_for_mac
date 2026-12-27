@@ -58,7 +58,7 @@ P11 Packager 借助 Wine 在 Mac 上运行 Windows 版鹏实 e。只需在本机
 | 版本 | 主要变化 |
 | --- | --- |
 | [1.2.2](https://github.com/Qianli-Ma/P11_for_mac/releases/tag/v1.2.2) | 启动时自动检查更新，更换导出文件夹时按系统版本重新选择 Wine。 |
-| [1.2.1](https://github.com/Qianli-Ma/P11_for_mac/releases/tag/v1.2.1) | 首次公开发布。支持 macOS 15 和两种 Wine 版本，聊天缓存中的附件可用 macOS 默认应用打开。 |
+| [1.2.1](https://github.com/Qianli-Ma/P11_for_mac/releases/tag/v1.2.1) | 支持 macOS 15 和两种 Wine 版本，聊天中的附件用 macOS 默认应用打开。 |
 | 1.2.0 | 支持 Developer ID 签名、公证、发行包验签和更新后自动重启。 |
 | 1.1.7 | 验证 3.4.0.2803 的导出、原位更新和缓存复用。 |
 | 1.1.6 | 修复退出后 Dock 图标和 Wine 进程残留的问题。 |
