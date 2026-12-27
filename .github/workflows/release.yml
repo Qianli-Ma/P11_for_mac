@@ -39,7 +39,8 @@ jobs:
           test "$(uname -m)" = arm64
       - name: Build Wine components
         run: |
-          brew install bison gettext
+          brew install bison gettext mingw-w64
+          command -v x86_64-w64-mingw32-gcc
           scripts/build-attachment-shell.sh
       - name: Sign with Developer ID
         env:
