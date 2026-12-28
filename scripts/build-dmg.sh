@@ -8,9 +8,9 @@ mkdir "$stage/root"
 ditto "$app" "$stage/root/P11 Packager.app"
 ln -s /Applications "$stage/root/Applications"
 chmod 755 "$stage/root"
-# Build without mounting a temporary volume (also works on headless runners).
-hdiutil makehybrid -hfs -hfs-volume-name "P11 Packager" -o "$stage/raw.dmg" "$stage/root"
-hdiutil convert "$stage/raw.dmg" -format UDZO -o "$stage/package.dmg"
+# Preserve signed bundle metadata without the Finder flags added by makehybrid.
+hdiutil create -fs APFS -format UDZO -volname "P11 Packager" \
+    -srcfolder "$stage/root" "$stage/package.dmg"
 if [[ -n "${P11_SIGN_IDENTITY:-}" ]]; then
     codesign --sign "$P11_SIGN_IDENTITY" --timestamp --identifier org.p11.generator.dmg "$stage/package.dmg"
     codesign --verify --strict "$stage/package.dmg"
