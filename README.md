@@ -2,9 +2,9 @@
 
 P11 Packager 在 Mac 上生成或更新 `鹏实 e.app`。应用通过 Wine 运行 Windows 版鹏实 e，日常使用时直接从 Finder 打开即可。
 
-**[下载最新版 P11 Packager（ZIP）](https://github.com/Qianli-Ma/P11_for_mac/releases/latest/download/P11-Packager-macOS-arm64.zip)** · [首次使用](#首次使用) · [更新已有应用](#如何更新) · [常见问题](#常见问题) · [所有版本](https://github.com/Qianli-Ma/P11_for_mac/releases)
+**[下载最新版 P11 Packager（DMG）](https://github.com/Qianli-Ma/P11_for_mac/releases/latest/download/P11-Packager-macOS-arm64.dmg)** · [备用 ZIP](https://github.com/Qianli-Ma/P11_for_mac/releases/latest/download/P11-Packager-macOS-arm64.zip) · [首次使用](#首次使用) · [更新已有应用](#如何更新) · [常见问题](#常见问题) · [所有版本](https://github.com/Qianli-Ma/P11_for_mac/releases)
 
-**ZIP 只包含打包工具。** 自行打包需另备鹏实 e 官方 Windows 安装包（`.exe`）。
+**DMG 和 ZIP 都只包含打包工具。** 自行打包需另备鹏实 e 官方 Windows 安装包（`.exe`）。
 
 ## 首次使用
 
@@ -14,7 +14,7 @@ P11 Packager 在 Mac 上生成或更新 `鹏实 e.app`。应用通过 Wine 运�
 
 ### 首次导出
 
-1. 解压 ZIP，打开 `P11 Packager.app`。
+1. 打开 DMG，将 `P11 Packager.app` 拖到「Applications」，再从「应用程序」打开。如果直接从磁盘映像或解压目录启动，可选择「安装并打开」。已有同名应用时不会覆盖。
 2. 在 **「目标 APP」** 下确认保存位置。首次默认为「应用程序」，可点「选择文件夹…」更改。
 3. 将 `.exe` 拖到 **「Windows 安装包」** 区域，或点「选择 EXE…」选取文件。
 4. 保留默认的 Wine 版本，点 **「导出 APP」**。首次使用该版本时，工具会下载约 1.4 GB 的运行环境。如果弹出 Windows 安装窗口，请按提示完成安装。
@@ -168,15 +168,15 @@ Developer ID 签名的独立安装版在启动 Wine 前检查更新。应用只�
 
 准备 Xcode 命令行工具、Homebrew 和 Python 3。本地构建无需发行私钥。编译 Wine 菜单组件需要 **macOS SDK 26.5 或更高版本**，可用 `xcrun --sdk macosx --show-sdk-version` 检查。生成的打包工具仍支持 macOS 15.0 及以上版本。
 
-在仓库根目录运行以下命令，完成打包并校验 ZIP。
+在仓库根目录运行以下命令，完成打包并校验 DMG 和 ZIP。
 
 ```sh
 brew install mingw-w64 bison gettext
 ./package.sh
-(cd dist && shasum -a 256 -c P11-Packager-macOS-arm64.zip.sha256)
+(cd dist && shasum -a 256 -c P11-Packager-macOS-arm64.{dmg,zip}.sha256)
 ```
 
-构建产物在 `dist/` 下，包括 `P11 Packager.app`、`P11-Packager-macOS-arm64.zip` 和对应的 `.zip.sha256` 校验文件。
+构建产物在 `dist/` 下，包括 `P11 Packager.app`、`P11-Packager-macOS-arm64.dmg`、`P11-Packager-macOS-arm64.zip` 和对应的 `.sha256` 校验文件。工具自动更新仍使用 ZIP 和 `.zip.sig`。
 
 首次构建会下载并校验两个版本的 Wine 源码和 llvm-mingw。修改[应用菜单补丁](scripts/client-menu.patch)后，构建脚本会根据文件时间重新编译。修改[附件打开补丁](scripts/attachment-open.patch)后，请先运行 `./scripts/build-attachment-shell.sh`，再运行 `./package.sh`。
 

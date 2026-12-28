@@ -44,6 +44,7 @@ final class GeneratorWindow: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private var target: URL { folder.appendingPathComponent(Self.appName, isDirectory: true) }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        if InstallPrompt.handleLaunch() { return }
         let defaultState = inspect(target)
         if case .installed = defaultState {
             targetState = defaultState

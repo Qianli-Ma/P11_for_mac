@@ -63,8 +63,9 @@ jobs:
           rm "$RUNNER_TEMP/p11.p12"
           security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$password" "$keychain" >/dev/null
           security list-keychains -d user -s "$keychain" login.keychain-db
-          P11_SIGN_IDENTITY=4600CF4B516DB4B696C491A2C722C4771FA03C10 ./build.sh
-          ditto -c -k --keepParent --norsrc "dist/P11 Packager.app" "$RUNNER_TEMP/notary.zip"
+          export P11_SIGN_IDENTITY=4600CF4B516DB4B696C491A2C722C4771FA03C10
+          ./build.sh
+          scripts/build-dmg.sh "dist/P11 Packager.app" dist/P11-Packager-macOS-arm64.dmg
       - name: Submit for notarization
         env:
           KEY: ${{ secrets.P11_NOTARY_KEY }}
@@ -75,7 +76,7 @@ jobs:
           umask 077
           printf '%s' "$KEY" | base64 -D > "$RUNNER_TEMP/auth.p8"
           trap 'rm -f "$RUNNER_TEMP/auth.p8"' EXIT
-          xcrun notarytool submit "$RUNNER_TEMP/notary.zip" --key "$RUNNER_TEMP/auth.p8" --key-id "$KEY_ID" --issuer "$ISSUER" --output-format json > "$RUNNER_TEMP/submission.json"
+          xcrun notarytool submit "dist/P11-Packager-macOS-arm64.dmg" --key "$RUNNER_TEMP/auth.p8" --key-id "$KEY_ID" --issuer "$ISSUER" --output-format json > "$RUNNER_TEMP/submission.json"
           id=$(jq -er '.id' "$RUNNER_TEMP/submission.json")
           echo "Apple submission: $id" >> "$GITHUB_STEP_SUMMARY"
       - name: Save signed package and submission for recovery
@@ -83,7 +84,7 @@ jobs:
         with:
           name: notarization-${{ github.ref_name }}
           path: |
-            ${{ runner.temp }}/notary.zip
+            dist/P11-Packager-macOS-arm64.dmg
             ${{ runner.temp }}/submission.json
           retention-days: 7
       - name: Wait for approval and staple
@@ -100,6 +101,13 @@ jobs:
           id=$(jq -er '.id' "$RUNNER_TEMP/submission.json")
           xcrun notarytool wait "$id" "${auth[@]}" --timeout 5h
           xcrun notarytool info "$id" "${auth[@]}" --output-format json | jq -e '.status == "Accepted"'
+          dmg=dist/P11-Packager-macOS-arm64.dmg
+          xcrun stapler staple "$dmg"
+          xcrun stapler validate "$dmg"
+          codesign --verify --strict "$dmg"
+          spctl --assess --type open --context context:primary-signature -vv "$dmg"
+          (cd dist && shasum -a 256 *.dmg > P11-Packager-macOS-arm64.dmg.sha256)
+          # The same submission covers the nested app for ZIP updates.
           app="dist/P11 Packager.app"
           xcrun stapler staple "$app"
           xcrun stapler validate "$app"
@@ -121,6 +129,7 @@ jobs:
           ditto -xk "$zip" "$RUNNER_TEMP/check"
           codesign --verify --deep --strict "$RUNNER_TEMP/check/P11 Packager.app"
           xcrun stapler validate "$RUNNER_TEMP/check/P11 Packager.app"
+          Tests/Install/check.sh
           version=${GITHUB_REF_NAME#v}
           git archive --format=tar.gz --prefix="P11-Packager-$version/" -o "dist/P11-Packager-$version-source.tar.gz" HEAD
       - name: Publish verified assets
@@ -129,5 +138,5 @@ jobs:
         run: |
           set -euo pipefail
           tag=$GITHUB_REF_NAME
-          gh release create "$tag" --verify-tag --draft --title "P11 Packager ${tag#v}" --generate-notes dist/*.zip dist/*.zip.sig dist/*.sha256 dist/*-source.tar.gz
+          gh release create "$tag" --verify-tag --draft --title "P11 Packager ${tag#v}" --generate-notes dist/*.dmg dist/*.zip dist/*.zip.sig dist/*.sha256 dist/*-source.tar.gz
           gh release edit "$tag" --draft=false --latest
