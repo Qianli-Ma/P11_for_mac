@@ -7,9 +7,10 @@ struct StandaloneNotes {
     // The signed launcher carries the log so About also works offline.
     private static let log: [(version: String, lines: [String])] = [
         ("1.2.5", [
-            "macOS 27 起，新导出默认使用 Wine 17，仍可选择 Wine 11 或 10。",
-            "Wine 17 改善启动和退出，支持内置摄像头，修复部分聊天链接白屏。",
-            "原位更新保留已有的 Wine 版本和资料。",
+            "Wine 17 版支持一对一语音和视频通话，可预览自己的画面。多人会议尚未验证。",
+            "关闭视频或挂断后，应用会释放 Mac 内置摄像头。",
+            "Wine 17 版修复了部分聊天链接白屏，缩短登录等待，减少退出重试。",
+            "macOS 27 起默认导出 Wine 17 版。原位更新保留原 Wine 和资料，不会给 Wine 10 或 11 添加摄像头支持。",
             "独立安装版发现新版时，先显示更新日志和下载大小。",
             "默认由你确认安装，也可以选择以后自动安装。",
             "点「稍后提醒」可继续使用当前版本。",

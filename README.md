@@ -4,7 +4,9 @@ P11 Packager 借助 Wine 在 Mac 上运行 Windows 版鹏实 e。只需在本机
 
 **[下载最新版 P11 Packager（DMG）](https://github.com/Qianli-Ma/P11_for_mac/releases/latest/download/P11-Packager-macOS-arm64.dmg)** · [首次使用](#首次使用) · [更新已有应用](#原位更新已有应用) · [常见问题](#常见问题) · [所有版本](https://github.com/Qianli-Ma/P11_for_mac/releases)
 
-**[1.2.5 更新日志](docs/releases/1.2.5.md)** · macOS 27 起可导出 Wine 17 客户端。已有应用点「更新 APP」会保留原 Wine 和资料。要切换 Wine，请用官方 EXE 在其他文件夹重新导出并登录。
+**[1.2.5 更新日志](docs/releases/1.2.5.md)** · 鹏实 e 支持一对一语音和视频通话，可预览自己的画面。已在 macOS 27.4 的 Wine 17 版上实测。多人会议尚未验证。
+
+使用 Wine 10 或 11 的用户如需视频通话，请在 macOS 27 或更高版本上用官方 EXE 在新文件夹导出 Wine 17 版并重新登录。「更新 APP」会保留原 Wine 和资料，新导出的应用不会自动迁移旧资料。
 
 ## 首次使用
 
@@ -65,11 +67,11 @@ P11 Packager 借助 Wine 在 Mac 上运行 Windows 版鹏实 e。只需在本机
 
 ## 常见问题
 
-### Wine 17 怎么用摄像头？
+### 怎样发起语音和视频通话？
 
-1.2.5在导出或本机更新 Wine 17 客户端时会装入摄像头组件。打开聊天和语音通话无需启动相机。首次打开视频预览或通话时，请在 macOS 提示中允许鹏实 e 访问相机。若之前拒绝过，可在「系统设置 → 隐私与安全性 → 相机」中更改。
+在 Wine 17 版鹏实 e 中打开一对一聊天，选择语音或视频通话。语音通话只需麦克风，无需开启摄像头。视频通话支持本地预览和双向音视频。首次使用时请按 macOS 提示允许访问麦克风或摄像头。若之前拒绝过，可在「系统设置 → 隐私与安全性」中的「麦克风」或「相机」里更改。
 
-视频采集请求会启动应用自带的 P11Camera 助手，暂停或挂断时释放摄像头。无需单独打开 P11 Camera Probe，也没有 30 秒的测试时限。目前仅支持内置相机和 DirectShow，输出为 640 × 480，宽画面会居中裁剪。此改动未包含在已有的独立安装版签名更新包中，Wine 10、11 保持原样。
+关闭视频或挂断后，应用会释放摄像头。目前仅支持 Mac 内置摄像头，画面为 640 × 480，宽画面会居中裁剪。Wine 10、11 和已发布的独立安装版更新小包均未加入这项摄像头支持。
 
 ### 为什么登录后聊天窗口会卡约一分钟？
 
@@ -106,7 +108,9 @@ P11 Packager 借助 Wine 在 Mac 上运行 Windows 版鹏实 e。只需在本机
 - **macOS 26.4 至 26.x** 默认使用 Wine 11.0，可选 Wine 10.0。
 - **macOS 27.0 及以上** 默认使用 [MetalSharp Wine 17.0](https://github.com/metalsharp/MetalSharp-Wine/releases/tag/v17.0)，也可选 Wine 11.0 或 10.0。
 
-上述版本范围是 P11 Packager 的导出策略。在 Parallels 中遇到初始化失败时，可先选好导出文件夹，再选择 Wine 10.0。更换文件夹会恢复默认选项。
+P11 Packager 1.2.5 使用的 [MetalSharp Wine 17 ARM64/FEX 版](https://github.com/metalsharp/MetalSharp-Wine/blob/v17.0/README.md) 要求 macOS 27 或更高版本。另有适用于 macOS 15 及以上的 x86_64 版，P11 尚未适配。
+
+在 Parallels 中遇到初始化失败时，可先选好导出文件夹，再选择 Wine 10.0。更换文件夹会恢复默认选项。
 
 **已有 Wine 10 或 11 应用** 可以继续原位更新。若需保留历史资料，请继续使用原应用。新导出的应用不会自动迁移旧资料。
 
@@ -125,7 +129,7 @@ P11 Packager 借助 Wine 在 Mac 上运行 Windows 版鹏实 e。只需在本机
 
 | 版本 | 主要变化 |
 | --- | --- |
-| [1.2.5](docs/releases/1.2.5.md) | macOS 27 起默认导出 Wine 17。改善启动、退出和聊天链接显示，支持按需使用内置摄像头。引入原生初始化进度和可选的崩溃反馈草稿。保留 Wine 10、11 和原位更新。 |
+| [1.2.5](docs/releases/1.2.5.md) | Wine 17 版支持一对一语音和视频通话、本地画面预览，挂断后释放摄像头。修复部分聊天链接白屏，缩短登录等待，减少退出重试。首次配置可查看进度，意外退出时可打开反馈草稿。 |
 | [1.2.4](https://github.com/Qianli-Ma/P11_for_mac/releases/tag/v1.2.4) | Wine 10 和 11 的左上角菜单均显示「鹏实 e」，「关于」中可查看打包方式。修复首次启动时登录窗和二维码过小的问题，加快独立安装版首次启动，改善后台闲置后的退出响应。支持含菜单组件的签名更新包。 |
 | [1.2.3](https://github.com/Qianli-Ma/P11_for_mac/releases/tag/v1.2.3) | 支持 Wine 10 和 11 独立安装版原位更新。签名版从 GitHub 下载匹配的小包，保留 Developer ID 签名和资料。恢复「关于鹏实 e Mac」窗口。 |
 | [1.2.2](https://github.com/Qianli-Ma/P11_for_mac/releases/tag/v1.2.2) | 启动时自动检查更新，更换导出文件夹时按系统版本重新选择 Wine。 |
