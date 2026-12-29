@@ -8,9 +8,9 @@ fi
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 (
-    cd "$(dirname "$0")/../.."
+    cd "$(dirname "$0")/../../.."
     xcrun swiftc -target arm64-apple-macos15.0 -module-cache-path "$tmp/modules" \
-        Sources/Launcher/{Runtime,CompatibilityInstall,BrowserCompatibility}.swift Sources/Icons/*.swift \
-        Tests/Browser17/main.swift -o "$tmp/check"
+        Sources/Launcher/{Runtime,CompatibilityInstall}.swift Sources/Icons/*.swift \
+        Engines/Shared/Browser/BrowserCompatibility.swift Tests/Shared/Browser/main.swift -o "$tmp/check"
 )
 "$tmp/check" "$tmp" "$@"

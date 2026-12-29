@@ -10,7 +10,7 @@ xcrun swiftc -target arm64-apple-macos15.0 -module-cache-path "$PWD/build/module
 check() {
     local app="$tmp/$1.app"
     mkdir -p "$app/Contents/Resources"
-    cp "Resources/$2.plist" "$app/Contents/Resources/Settings.plist"
+    cp "Engines/$2/Config.plist" "$app/Contents/Resources/Settings.plist"
     local info="$app/Contents/Info.plist"
     cp Resources/Info.plist "$info"
     plutil -replace CFBundleIdentifier -string "org.p11.client.$1" "$info"
@@ -25,5 +25,5 @@ if ((major > 26 || (major == 26 && minor >= 4))); then
     check portable.wine11 Wine11 11.0 独立安装版
 fi
 if ((major >= 27)); then
-    check exported Settings 17.0 自行打包版
+    check exported Wine17 17.0 自行打包版
 fi

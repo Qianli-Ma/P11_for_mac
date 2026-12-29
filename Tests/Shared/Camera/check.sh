@@ -1,11 +1,11 @@
 #!/bin/bash
 # Optional arguments are verified MetalSharp-Wine.app paths, in 17/10/11 order.
 set -euo pipefail
-cd "$(dirname "$0")/../.."
+cd "$(dirname "$0")/../../.."
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 xcrun clang -O2 -Wall -Werror -fobjc-arc -framework Foundation -framework AVFoundation \
-    -framework CoreVideo -framework CoreMedia -framework Accelerate Tests/Camera/FrameCheck.m -o "$tmp/check"
+    -framework CoreVideo -framework CoreMedia -framework Accelerate Tests/Shared/Camera/FrameCheck.m -o "$tmp/check"
 "$tmp/check"
 if [[ $# == 0 ]]; then
     echo "No local engines supplied. Skipping exported app checks."
@@ -17,9 +17,7 @@ for ver in 17 10 11; do
     app="$tmp/$ver.app"
     mkdir -p "$app/Contents/Resources" "$app/Contents/Helpers"
     cp Resources/Info.plist "$app/Contents/"
-    settings=Wine$ver
-    if [[ $ver == 17 ]]; then settings=Settings; fi
-    cp "Resources/$settings.plist" "$app/Contents/Resources/Settings.plist"
+    cp "Engines/Wine$ver/Config.plist" "$app/Contents/Resources/Settings.plist"
     /bin/sh "$source/copy-wine-layout" "$1" "$app"
     lib="$app/Contents/Resources/Wine/lib/wine"
     info="$app/Contents/Info.plist"
