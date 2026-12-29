@@ -27,7 +27,8 @@ fi
 for version in "${versions[@]}"; do
     if [[ ! -f build/shell32-$version.dll || ! -f build/winemac-$version.so ||
           scripts/attachment-open.patch -nt build/shell32-$version.dll ||
-          scripts/client-menu.patch -nt build/winemac-$version.so ]]; then
+          scripts/client-menu.patch -nt build/winemac-$version.so ||
+          ($version == 10.0 && scripts/display-10.patch -nt build/winemac-$version.so) ]]; then
         scripts/build-attachment-shell.sh
         break
     fi

@@ -186,7 +186,7 @@ struct Runtime: Sendable {
         bundledWineProcess([client.path], directory: client.deletingLastPathComponent())
     }
 
-    private func bundledWineProcess(_ arguments: [String], directory: URL) -> Process {
+    func bundledWineProcess(_ arguments: [String], directory: URL) -> Process {
         let task = wineProcess(arguments, directory: directory)
         let contents = engineDirectory.appendingPathComponent("MetalSharp-Wine.app/Contents")
         let loader = bundle.bundleURL.appendingPathComponent("Contents/MacOS/wine")

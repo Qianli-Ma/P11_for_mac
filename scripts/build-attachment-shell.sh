@@ -28,6 +28,9 @@ build_shell() (
     cd "MetalSharp-Wine-$revision"
     patch -p0 < "$build/../scripts/attachment-open.patch"
     patch -p0 < "$build/../scripts/client-menu.patch"
+    if [[ $version == 10.0 ]]; then
+        patch -p0 < "$build/../scripts/display-10.patch"
+    fi
     if [[ $version == 17.0 ]]; then
         patch -p0 < "$build/../scripts/camera-17.patch"
     fi
