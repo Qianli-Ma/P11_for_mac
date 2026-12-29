@@ -19,6 +19,7 @@
 | 共用 | [引擎选择、启动与更新](../Tests/Shared/Engines/)、[浏览器组件](../Tests/Shared/Browser/)、[相机和导出布局](../Tests/Shared/Camera/) |
 | Wine 10 | [最低系统与外接显示器](../Tests/Wine10/README.md) |
 | Wine 11 | [系统选择与原位更新](../Tests/Wine11/README.md) |
-| Wine 17 | [连接设置](../Tests/Wine17/check-network.sh)、[首次退出](../Tests/Wine17/FirstQuit.md) |
+| Wine 10 和 17 | [登录连接设置](../Tests/Shared/Network/check-network.sh)，可传入匹配的 3.4.0.2803 导出客户端核对启动器 |
+| Wine 17 | [首次退出](../Tests/Wine17/FirstQuit.md) |
 
 浏览器组件检查需要导出的应用和 3.4、3.5 两个原版浏览器文件，只校验文件处理。文档是否可用需另外记录入口响应、正文首次可读时间、重复打开、滚动和关闭。相机检查无参数时只检查帧转换，传入三版引擎才检查导出目录。双向通话需要独立实测。

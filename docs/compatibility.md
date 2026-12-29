@@ -9,10 +9,10 @@
 | 附件交给 macOS、应用菜单、显示配置 | 共用 | 共用 | 共用 |
 | 3.5.0.4411 浏览器兼容组件和网络重试修复 | 启用 | 启用 | 启用 |
 | 3.4.0.2803 浏览器处理 | 启动参数 | 启动参数 | 兼容组件 |
-| 3.4.0.2803 登录时调整自动代理探测 | 保持原设置 | 保持原设置 | 按条件调整 |
+| 3.4.0.2803 登录时调整自动代理探测 | 按条件调整 | 保持原设置 | 按条件调整 |
 | 4 KB 页启动助手、DNS 补丁和退出助手 | 未安装 | 未安装 | 安装 |
 | macOS 摄像头和 DirectShow 适配层 | 未安装 | 未安装 | 安装 |
 
-浏览器和网络两项策略针对匹配的自行打包版，受客户端文件校验和已有配置约束。详情见[浏览器选择逻辑](../Engines/Shared/Browser/BrowserGraphics.swift)和[网络选择逻辑](../Engines/Shared/Network/NetworkCompatibility.swift)。摄像头的安装条件见[导出脚本](../scripts/copy-wine-layout)。
+浏览器和网络策略取决于实际使用的启动器、应用标识和客户端文件校验。若 macOS 已启用自动代理发现或配置，或 Wine 已有代理设置，则保留原设置。详情见[浏览器选择逻辑](../Engines/Shared/Browser/BrowserGraphics.swift)和[网络选择逻辑](../Engines/Shared/Network/NetworkCompatibility.swift)。摄像头的安装条件见[导出脚本](../scripts/copy-wine-layout)。
 
 已有客户端原位更新保留原引擎。新增某版支持时，同时核对构建、导出和运行时选择这三个位置，再更新本表。
