@@ -52,7 +52,22 @@ func check(_ engine: WineEngine, id: String, version: String, minimum: String, a
     }
     let runtime = try Runtime(bundle: packager, root: root, cacheRoot: root, engine: engine)
     precondition(runtime.settings.WineVersion == version)
-    let task = runtime.clientProcess(URL(fileURLWithPath: "/test/penglab.exe"))
+    let client = URL(fileURLWithPath: "/test/penglab.exe")
+    let task = runtime.clientProcess(client)
+    let watcher = Bridge.watcherProcess(runtime, client: client)
+    let arguments = [packager.bundlePath + "/Contents/Resources/Window.exe", "watch", "penglab.exe"]
+    precondition(watcher.environment?["WINEPREFIX"] == runtime.prefix.path)
+    switch engine {
+    case .wine10:
+        precondition(watcher.executableURL?.path == packager.bundlePath + "/Contents/MacOS/wine")
+        precondition(watcher.arguments == arguments)
+    case .wine11:
+        precondition(watcher.executableURL == runtime.wine)
+        precondition(watcher.arguments == arguments)
+    case .wine17:
+        precondition(watcher.executableURL == task.executableURL, "Wine 17 watcher must use the client loader")
+        precondition(watcher.arguments == [packager.bundlePath + "/Contents/MacOS/wine"] + arguments)
+    }
     if engine == .wine17 {
         precondition(task.executableURL?.lastPathComponent == "Wine4K")
         precondition(task.arguments == [packager.bundlePath + "/Contents/MacOS/wine", "/test/penglab.exe"])
@@ -70,4 +85,4 @@ try check(.wine11, id: "org.p11.client.portable.wine11", version: "11.0", minimu
           archive: "P11-Menu-Wine11-b20.zip", build: 20)
 try check(.wine17, id: "org.p11.client.portable.wine17", version: "17.0", minimum: "27.0",
           archive: "P11-Menu-Wine17-b21.zip", build: 21)
-print("PASS Wine exports, system requirements, bundled settings and update selection", WineEngine.recommended.rawValue)
+print("PASS Wine exports, system requirements, watcher loaders, bundled settings and update selection", WineEngine.recommended.rawValue)

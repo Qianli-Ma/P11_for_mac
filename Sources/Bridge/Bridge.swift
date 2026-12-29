@@ -58,13 +58,20 @@ enum Bridge {
                           "show-hidden", client.lastPathComponent, String(pid), String(window)])
     }
 
-    static func watch(_ runtime: Runtime, client: URL) throws -> (Process, FileHandle) {
-        // The watcher starts explorer.exe, which publishes Wine 10's monitor layout.
+    static func watcherProcess(_ runtime: Runtime, client: URL) -> Process {
+        // The watcher starts explorer.exe, which publishes the desktop's monitor layout.
         let arguments = [runtime.bundle.resourceURL!.appendingPathComponent("Window.exe").path,
                          "watch", client.lastPathComponent]
-        let task = runtime.engine == .wine10
-            ? runtime.bundledWineProcess(arguments, directory: runtime.root)
-            : runtime.wineProcess(arguments, directory: runtime.root)
+        switch runtime.engine {
+        case .wine10, .wine17:
+            return runtime.bundledWineProcess(arguments, directory: runtime.root)
+        case .wine11:
+            return runtime.wineProcess(arguments, directory: runtime.root)
+        }
+    }
+
+    static func watch(_ runtime: Runtime, client: URL) throws -> (Process, FileHandle) {
+        let task = watcherProcess(runtime, client: client)
         let pipe = Pipe()
         task.standardOutput = pipe
         try task.run()
