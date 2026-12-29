@@ -25,10 +25,15 @@ static void expect_auto(BOOL enabled)
     CHECK(!config.lpszProxy && !config.lpszAutoConfigUrl && !config.lpszProxyBypass);
 }
 
-int main(void)
+int main(int argc, char **argv)
 {
     HKEY settings, connections;
     CHECK(GetFileAttributesW(L"C:\\p11-network-test") != INVALID_FILE_ATTRIBUTES);
+    if (argc == 2 && !strcmp(argv[1], "--after-launcher")) {
+        expect_auto(FALSE);
+        puts("PASS WinHTTP auto-detection disabled by the launcher");
+        return 0;
+    }
     CHECK(!RegOpenKeyExW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings",
                          0, KEY_READ | KEY_WRITE, &settings));
     CHECK(!RegCreateKeyExW(settings, L"Connections", 0, NULL, 0, KEY_READ | KEY_WRITE, NULL, &connections, NULL));
@@ -36,7 +41,7 @@ int main(void)
     expect_auto(TRUE);
     prepare();
     expect_auto(FALSE);
-    puts("PASS Wine 17 default auto-detection disabled");
+    puts("PASS Wine default auto-detection disabled");
 
     const DWORD custom[16] = {0x46, 7, 9}; // User explicitly enabled auto-detection.
     CHECK(!RegSetValueExW(connections, value, 0, REG_BINARY, (const BYTE *)custom, sizeof(custom)));

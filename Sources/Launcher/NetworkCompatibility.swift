@@ -6,7 +6,8 @@ extension Runtime {
         guard bundle.bundleIdentifier?.hasPrefix(AppBinding.identifierPrefix) == true,
               client.lastPathComponent.lowercased() == "penglab.exe" else { return }
         let hash = try fileDigest(client).hash
-        if engine == .wine17, hash == "a6d754d2dafd486d0f03212e43c55b515e46b695b9619a18442a038a95f16792" {
+        if engine == .wine10 || engine == .wine17,
+           hash == "a6d754d2dafd486d0f03212e43c55b515e46b695b9619a18442a038a95f16792" {
             try Bridge.prepareConnectionSettings(self, client: client)
             return
         }
