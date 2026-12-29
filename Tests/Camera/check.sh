@@ -29,23 +29,23 @@ for ver in 17 10 11; do
         cmp "$source/P11EndSession.exe" "$app/Contents/Resources/P11EndSession.exe"
         cmp "$source/dnsapi.so" "$lib/aarch64-unix/dnsapi.so"
         cmp "$1/Contents/lib/wine/aarch64-windows/dnsapi.dll" "$lib/aarch64-windows/dnsapi.dll"
-        test -n "$(plutil -extract NSCameraUsageDescription raw "$info")"
-        for module in qcap.so avicap32.so P11Camera; do
-            test -x "$lib/aarch64-unix/$module"
-            codesign --verify --strict "$lib/aarch64-unix/$module"
-            cmp "$lib/aarch64-unix/$module" "$source/camera-17/aarch64-unix/$module"
-        done
-        for arch in aarch64-windows i386-windows; do
-            cmp "$1/Contents/lib/wine/$arch/avicap32.dll" "$lib/$arch/avicap32.dll"
-            cmp "$source/camera-17/$arch/qcap.dll" "$lib/$arch/qcap.dll"
-        done
     else
         test ! -e "$app/Contents/Helpers/Wine4K"
         test ! -e "$app/Contents/Resources/P11EndSession.exe"
         test ! -e "$lib/aarch64-unix/dnsapi.so"
-        test -z "$(find "$lib" \( -name 'qcap.*' -o -name 'avicap32.*' -o -name 'P11Camera' \) -print)"
-        if plutil -extract NSCameraUsageDescription raw "$info" >/dev/null 2>&1; then exit 1; fi
     fi
+    usage=$(plutil -extract NSCameraUsageDescription raw "$info")
+    test -n "$usage"
+    for module in qcap.so avicap32.so P11Camera; do
+        test -x "$lib/aarch64-unix/$module"
+        codesign --verify --strict "$lib/aarch64-unix/$module"
+        cmp "$lib/aarch64-unix/$module" "$source/camera-17/aarch64-unix/$module"
+    done
+    for arch in aarch64-windows i386-windows; do
+        cmp "$1/Contents/lib/wine/$arch/avicap32.dll" "$lib/$arch/avicap32.dll"
+        cmp "$source/camera-17/$arch/qcap.dll" "$lib/$arch/qcap.dll"
+    done
+    cmp "$source/camera-17/COPYING.LIB" "$app/Contents/Resources/Wine/COPYING.LIB"
     echo "PASS Wine $ver client layout"
     shift
 done
