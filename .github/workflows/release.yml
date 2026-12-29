@@ -66,7 +66,9 @@ jobs:
           security list-keychains -d user -s "$keychain" login.keychain-db
           export P11_SIGN_IDENTITY=4600CF4B516DB4B696C491A2C722C4771FA03C10
           ./build.sh
-          scripts/build-dmg.sh "dist/P11 Packager.app" dist/P11-Packager-macOS-arm64.dmg
+          # Keep the DMG input intact when stapling the ZIP's app adds Contents/CodeResources.
+          ditto "dist/P11 Packager.app" "$RUNNER_TEMP/dmg-input/P11 Packager.app"
+          scripts/build-dmg.sh "$RUNNER_TEMP/dmg-input/P11 Packager.app" dist/P11-Packager-macOS-arm64.dmg
       - name: Submit for notarization
         env:
           KEY: ${{ secrets.P11_NOTARY_KEY }}
@@ -130,7 +132,7 @@ jobs:
           ditto -xk "$zip" "$RUNNER_TEMP/check"
           codesign --verify --deep --strict "$RUNNER_TEMP/check/P11 Packager.app"
           xcrun stapler validate "$RUNNER_TEMP/check/P11 Packager.app"
-          Tests/Install/check.sh
+          Tests/Install/check.sh "$RUNNER_TEMP/dmg-input/P11 Packager.app"
           version=${GITHUB_REF_NAME#v}
           git archive --format=tar.gz --prefix="P11-Packager-$version/" -o "dist/P11-Packager-$version-source.tar.gz" HEAD
       - name: Publish verified assets
