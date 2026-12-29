@@ -40,3 +40,4 @@ for arch in aarch64-windows i386-windows; do
 done
 cp "$camera/COPYING.LIB" "$layout/"
 /usr/bin/plutil -replace NSCameraUsageDescription -string "鹏实 e 在视频通话或预览时使用 Mac 内置摄像头，停止视频后释放。" "$2/Contents/Info.plist"
+/usr/bin/plutil -replace NSMicrophoneUsageDescription -string "鹏实 e 在语音和视频通话中使用麦克风，让对方听到你的声音。" "$2/Contents/Info.plist"
