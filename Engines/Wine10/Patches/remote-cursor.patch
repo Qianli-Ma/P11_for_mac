@@ -1,0 +1,76 @@
+--- dlls/winemac.drv/macdrv.h
++++ dlls/winemac.drv/macdrv.h
+@@ -140,6 +140,7 @@
+     WM_MACDRV_REMOVE_REMOTE_CHILD,
+     WM_MACDRV_SET_REMOTE_CURSOR,
+     WM_MACDRV_INACTIVE_WINDOW_COMMAND,
++    WM_MACDRV_RESOLVE_REMOTE_CURSOR,
+ };
+
+ struct macdrv_thread_data
+--- dlls/winemac.drv/mouse.c
++++ dlls/winemac.drv/mouse.c
+@@ -767,6 +767,21 @@
+ }
+
+
++/* The server sends WM_WINE_SETCURSOR to the top-level Cocoa window, even
++ * when the cursor belongs to a child in a different process. */
++static HWND remote_child_at_cursor(HWND root)
++{
++    POINT pt;
++    HWND child;
++    DWORD pid;
++
++    if (!NtUserGetCursorPos(&pt)) return NULL;
++    child = NtUserWindowFromPoint(pt.x, pt.y);
++    if (!child || child == root || NtUserGetAncestor(child, GA_ROOT) != root) return NULL;
++    if (!NtUserGetWindowThread(child, &pid) || pid == GetCurrentProcessId()) return NULL;
++    return child;
++}
++
+ void macdrv_SetCursor(HWND hwnd, HCURSOR cursor)
+ {
+     CFStringRef cursor_name = NULL;
+@@ -779,6 +794,15 @@
+     {
+         if (!macdrv_is_remote_child(remote)) continue;
+         set_remote_cursor(remote, cursor);
++        return;
++    }
++
++    /* No cursor has been assigned to the inactive host until the child
++     * receives its first WM_SETCURSOR. Keep the arrow during that interval. */
++    if (!cursor && hwnd != NtUserGetForegroundWindow() && remote_child_at_cursor(hwnd))
++    {
++        TRACE("inactive host %p awaiting remote cursor\n", hwnd);
++        macdrv_set_remote_cursor_index(1);
+         return;
+     }
+
+@@ -805,6 +829,12 @@
+         info.cbSize = sizeof(info);
+         if (!get_icon_info(cursor, &info))
+         {
++            if ((remote = remote_child_at_cursor(hwnd)) &&
++                NtUserPostMessage(remote, WM_MACDRV_RESOLVE_REMOTE_CURSOR, (WPARAM)hwnd, (LPARAM)cursor))
++            {
++                TRACE("host %p handed cursor %p to remote child %p\n", hwnd, cursor, remote);
++                return;
++            }
+             WARN("GetIconInfoExW failed\n");
+             return;
+         }
+--- dlls/winemac.drv/window.c
++++ dlls/winemac.drv/window.c
+@@ -1705,6 +1705,10 @@
+             release_win_data(data);
+         }
+         return 0;
++    case WM_MACDRV_RESOLVE_REMOTE_CURSOR:
++        if (NtUserGetAncestor(hwnd, GA_ROOT) == (HWND)wp && hwnd != (HWND)wp)
++            macdrv_SetCursor(hwnd, (HCURSOR)lp);
++        return 0;
+     case WM_MACDRV_SET_REMOTE_CURSOR:
+         macdrv_set_remote_cursor_index(wp);
+         return 0;
