@@ -5,8 +5,8 @@ cd "$(dirname "$0")/../.."
 bin="${1:?Supply the path to MetalSharp-Wine.app}/Contents/MacOS"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-x86_64-w64-mingw32-gcc -Os -s -municode Native/Window.c -o "$tmp/Window.exe"
-x86_64-w64-mingw32-gcc -Os -Wall -Werror Tests/Engines/CheckNetwork.c -o "$tmp/check.exe" -lwinhttp
+x86_64-w64-mingw32-gcc -Os -s -municode Engines/Shared/Display/Window.c -o "$tmp/Window.exe"
+x86_64-w64-mingw32-gcc -Os -Wall -Werror Tests/Wine17/CheckNetwork.c -o "$tmp/check.exe" -lwinhttp
 cd "$tmp"
 export HOME="$tmp/home" WINEPREFIX="$tmp/prefix" WINEDEBUG=-all
 mkdir "$HOME" "$WINEPREFIX"

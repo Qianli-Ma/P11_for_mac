@@ -1,5 +1,5 @@
 // Test real frame conversion with a known padded, top-down pattern.
-#import "../../Native/Camera/Camera.m"
+#import "../../../Engines/Shared/Camera/Camera.m"
 #include <assert.h>
 
 static void check(size_t w, size_t h, size_t margin)

@@ -163,6 +163,8 @@ Wine 17 测试版在 macOS 27.4、鹏实 e 3.4.0.2803 x64 上验证了聊天、�
 
 ## 从源码构建
 
+[引擎目录和补丁归属](docs/architecture.md) · [适用版本](docs/compatibility.md) · [开发与验证](docs/development.md)
+
 <details>
 <summary>构建依赖、打包命令与发行签名</summary>
 
@@ -171,21 +173,21 @@ Wine 17 测试版在 macOS 27.4、鹏实 e 3.4.0.2803 x64 上验证了聊天、�
 ```sh
 brew install mingw-w64 bison gettext
 ./package.sh
-./Tests/Engines/check.sh
-./Tests/Camera/check.sh
+./Tests/Shared/Engines/check.sh
+./Tests/Shared/Camera/check.sh
 ./Tests/Dialog/check-crash.sh
 (cd dist && shasum -a 256 -c P11-Packager-macOS-arm64.{dmg,zip}.sha256)
 ```
 
-首次构建会下载并校验 Wine 10、11、17 的源码和 llvm-mingw。修改 [附件打开补丁](scripts/attachment-open.patch) 或 [应用菜单补丁](scripts/client-menu.patch) 后，请先运行 `./scripts/build-attachment-shell.sh` 重新编译三个版本的组件，再打包。
+首次构建会下载并校验 Wine 10、11、17 的源码和 llvm-mingw。三版共用[附件打开补丁](Engines/Shared/Attachments/attachment-open.patch)和[应用菜单补丁](Engines/Shared/Menu/client-menu.patch)。各版源码版本、校验值和专属补丁顺序分别由 [Wine 10](Engines/Wine10/build.sh)、[Wine 11](Engines/Wine11/build.sh) 和 [Wine 17](Engines/Wine17/build.sh) 的构建文件指定。需要完整重编时，在仓库根目录运行 `./scripts/build-attachment-shell.sh`。
 
-Wine 17 的[相机模块](Native/Camera/)与 [DirectShow 停止通知补丁](scripts/camera-17.patch)配套构建。传入 Wine 17、10、11 的三个 `MetalSharp-Wine.app` 路径运行 `Tests/Camera/check.sh` 可额外验证导出目录和签名。此检查不会打开摄像头。
+Wine 17 把 [macOS 相机助手](Engines/Shared/Camera/)与 [DirectShow 适配层](Engines/Wine17/Camera/)及[停止通知补丁](Engines/Wine17/Patches/camera.patch)配套构建。按 Wine 17、10、11 顺序传入三个 `MetalSharp-Wine.app` 路径运行 `Tests/Shared/Camera/check.sh` 可额外验证导出目录和签名。此检查不会打开摄像头。
 
 构建产物位于 `dist/`，包括 `P11 Packager.app`、`P11-Packager-macOS-arm64.dmg`、`P11-Packager-macOS-arm64.zip` 和对应的 `.sha256` 校验文件。
 
 - **本地构建** 无需发行私钥。
 - **工具自更新** 需要同一正式 Release 中的 ZIP 和同名 `.zip.sig` 签名文件。维护者可将发行私钥路径作为 `./package.sh` 的参数生成签名。自动发布步骤见 [发布工作流](.github/workflows/release.yml)。
-- **配置文件** [Settings.plist](Resources/Settings.plist)、[Wine10.plist](Resources/Wine10.plist) 和 [Wine11.plist](Resources/Wine11.plist) 分别记录 Wine 17、10 和 11 的下载来源与校验值，[UpdatePublicKey.txt](Resources/UpdatePublicKey.txt) 保存发行公钥。
+- **配置文件** [Wine 10](Engines/Wine10/Config.plist)、[Wine 11](Engines/Wine11/Config.plist) 和 [Wine 17](Engines/Wine17/Config.plist) 各自的 `Config.plist` 记录运行环境的下载来源与校验值，[UpdatePublicKey.txt](Resources/UpdatePublicKey.txt) 保存发行公钥。
 
 **生成独立安装版签名小包**　递增 `Resources/Info.plist` 的构建号，运行 `./package.sh`。为每个 Wine 版本分别指定原版应用和空输出目录，使用同一团队的 Developer ID 和匹配的发行私钥。
 
