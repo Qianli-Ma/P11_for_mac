@@ -1,0 +1,77 @@
+--- dlls/winemac.drv/surface.c
++++ dlls/winemac.drv/surface.c
+@@ -116,18 +116,25 @@
+ }
+
+-/* MetalSharp: a copy of a remote child window's pixels, which Core Animation reads after GDI moves on */
+-static CGDataProviderRef remote_data_provider_create(size_t size, void **bits)
++/* Core Animation reads this after GDI resumes drawing. Snapshot the DIB in one
++ * copy and keep its row stride: the backing surface can be wider than the view. */
++static CGImageRef remote_child_image(const void *bits, int width, int height, size_t stride)
+ {
+     CGDataProviderRef provider;
+-    CFMutableDataRef data;
+-
+-    if (!(data = CFDataCreateMutable(kCFAllocatorDefault, size))) return NULL;
+-    CFDataSetLength(data, size);
+-
+-    if ((provider = CGDataProviderCreateWithCFData(data)))
+-        *bits = CFDataGetMutableBytePtr(data);
++    CGColorSpaceRef colorspace;
++    CGImageRef image;
++    CFDataRef data;
++
++    if (!(data = CFDataCreate(NULL, bits, stride * height))) return NULL;
++    provider = CGDataProviderCreateWithCFData(data);
+     CFRelease(data);
+-
+-    return provider;
++    if (!provider) return NULL;
++
++    colorspace = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
++    image = CGImageCreate(width, height, 8, 32, stride, colorspace,
++                          kCGImageAlphaNoneSkipFirst | kCGBitmapByteOrder32Little, provider, NULL,
++                          retina_on, kCGRenderingIntentDefault);
++    CGColorSpaceRelease(colorspace);
++    CGDataProviderRelease(provider);
++    return image;
+ }
+
+@@ -164,10 +171,5 @@
+             int width = data->rects.visible.right - data->rects.visible.left;
+             int height = data->rects.visible.bottom - data->rects.visible.top;
+-            int src_stride = color_info->bmiHeader.biSizeImage / abs(color_info->bmiHeader.biHeight);
+-            CGDataProviderRef provider;
+-            CGColorSpaceRef colorspace;
+             CGImageRef image;
+-            BYTE *dst;
+-            int y;
+
+             if (data->remote_child)
+@@ -175,20 +177,12 @@
+                 width = min(max(width, 1), color_info->bmiHeader.biWidth);
+                 height = min(max(height, 1), abs(color_info->bmiHeader.biHeight));
+-                if ((provider = remote_data_provider_create(width * 4 * height, (void **)&dst)))
++                if (!(image = remote_child_image(color_bits, width, height, src.rowBytes)))
+                 {
+-                    for (y = 0; y < height; y++)
+-                        memcpy(dst + y * width * 4, (const BYTE *)color_bits + y * src_stride, width * 4);
+-                    colorspace = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
+-                    image = CGImageCreate(width, height, 8, 32, width * 4, colorspace,
+-                                          kCGImageAlphaNoneSkipFirst | kCGBitmapByteOrder32Little, provider, NULL,
+-                                          retina_on, kCGRenderingIntentDefault);
+-                    CGColorSpaceRelease(colorspace);
+-                    CGDataProviderRelease(provider);
+-                    if (image)
+-                    {
+-                        macdrv_remote_child_set_image(data->remote_child, image);
+-                        CGImageRelease(image);
+-                    }
++                    WARN("Failed to create remote child image\n");
++                    release_win_data(data);
++                    return FALSE;
+                 }
++                macdrv_remote_child_set_image(data->remote_child, image);
++                CGImageRelease(image);
+             }
+             release_win_data(data);
