@@ -36,6 +36,11 @@ for ver in 17 10 11; do
     fi
     usage=$(plutil -extract NSCameraUsageDescription raw "$info")
     test -n "$usage"
+    if ! microphone=$(plutil -extract NSMicrophoneUsageDescription raw -expect string "$info") ||
+       [[ $microphone != *语音* || $microphone != *视频* || $microphone != *通话* ]]; then
+        echo "FAIL Wine $ver client needs a microphone purpose for voice and video calls" >&2
+        exit 1
+    fi
     for module in qcap.so avicap32.so P11Camera; do
         test -x "$lib/aarch64-unix/$module"
         codesign --verify --strict "$lib/aarch64-unix/$module"
