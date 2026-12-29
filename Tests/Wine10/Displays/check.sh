@@ -21,18 +21,21 @@ trap 'rm -rf "$tmp"' EXIT
 x86_64-w64-mingw32-gcc -Wall -Werror -O2 "$(dirname "$0")/Bounds.c" -o "$tmp/bounds.exe" -luser32
 swift - <<'SWIFT' | LC_ALL=C sort > "$tmp/mac"
 import AppKit
-let screens = NSScreen.screens
-guard screens.contains(where: { $0.frame.minX < 0 }) else {
+let displays = NSScreen.screens.map { screen in
+    (screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as! NSNumber).uint32Value
+}
+guard let left = displays.min(by: { CGDisplayBounds($0).minX < CGDisplayBounds($1).minX }),
+      CGDisplayBounds(left).minX < 0 else {
     fputs("Place a second screen left of the primary display.\n", stderr)
     exit(1)
 }
-for screen in screens {
-    let id = (screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as! NSNumber).uint32Value
-    let rect = CGDisplayBounds(id)
+let origin = CGDisplayBounds(left).origin
+for id in displays {
+    let rect = CGDisplayBounds(id).offsetBy(dx: -origin.x, dy: -origin.y)
     // P11 uses Wine's 192 DPI desktop coordinates for all monitors.
-    print(CGDisplayIsMain(id), Int(2 * rect.minX), Int(2 * rect.minY), Int(2 * rect.maxX), Int(2 * rect.maxY))
+    print(id == left ? 1 : 0, Int(2 * rect.minX), Int(2 * rect.minY), Int(2 * rect.maxX), Int(2 * rect.maxY))
 }
 SWIFT
 WINEPREFIX="$prefix" WINEDEBUG=-all "$wine" "$tmp/bounds.exe" | tr -d '\r' | LC_ALL=C sort > "$tmp/wine"
 diff -u "$tmp/mac" "$tmp/wine"
-echo "PASS Wine 10 monitor bounds match the Mac desktop at 192 DPI"
+echo "PASS Wine 10 monitor bounds match the Mac layout relative to the leftmost display at 192 DPI"
