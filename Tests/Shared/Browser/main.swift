@@ -38,5 +38,26 @@ func check(_ profile: BrowserCompatibility, input: String, expected: String) thr
     print("PASS", profile.version, "browser output, backup, repeat launch and mismatch checks")
 }
 
-try check(.v34, input: args[3], expected: "bf8d2e654cec3fa14b17cfe2365ef954c65b3d48e71647c2150537ad7d800fc3")
+let expected34 = "bf8d2e654cec3fa14b17cfe2365ef954c65b3d48e71647c2150537ad7d800fc3"
+try check(.v34, input: args[3], expected: expected34)
 try check(.v35, input: args[4], expected: "184fbe4d6d63be69c1a8b6610486c8cef6179e0d665d0d70f1efe830a0edd41d")
+
+// Exercise the launcher's selection using the exported app's actual engine settings.
+let runtime = try Runtime(bundle: bundle, root: scratch, cacheRoot: scratch)
+let client = runtime.prefix.appendingPathComponent("drive_c/penglab.exe")
+let directory = client.deletingLastPathComponent().appendingPathComponent("3.4.0.2803/runtime")
+try fm.createDirectory(at: directory, withIntermediateDirectories: true)
+let browser = directory.appendingPathComponent("WeChatAppEx.exe")
+let dll = directory.appendingPathComponent("PenglabBrowserCompat.dll")
+try fm.copyItem(atPath: args[5], toPath: client.path)
+try fm.copyItem(atPath: args[3], toPath: browser.path)
+for _ in 0..<2 {
+    let notice = try runtime.prepareBrowserGraphics(for: client)
+    let digest = try fileDigest(browser).hash
+    guard notice == nil, digest == expected34,
+          fm.contentsEqual(atPath: dll.path, andPath: source.path) else {
+        print("FAIL Wine", runtime.engine.rawValue, "did not activate the 3.4 browser component", digest, notice ?? "")
+        exit(1)
+    }
+}
+print("PASS Wine", runtime.engine.rawValue, "3.4 browser component active on first and repeat launch")

@@ -26,8 +26,7 @@ extension Runtime {
         guard browser.resolvingSymlinksInPath().path == browser.path else {
             throw LauncherFailure("已安装的浏览器路径指向其他位置。")
         }
-        if (profile.version == "3.5.0.4411" || engine == .wine17),
-           bundle.bundleIdentifier?.hasPrefix(AppBinding.identifierPrefix) == true {
+        if bundle.bundleIdentifier?.hasPrefix(AppBinding.identifierPrefix) == true {
             try profile.prepare(browser: browser, root: root, bundle: bundle)
             return nil
         }
