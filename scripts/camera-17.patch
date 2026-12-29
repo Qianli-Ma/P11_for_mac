@@ -1,0 +1,70 @@
+--- dlls/qcap/qcap_private.h
++++ dlls/qcap/qcap_private.h
+@@ -156,6 +156,7 @@
+     unix_get_prop,
+     unix_set_prop,
+     unix_read_frame,
++    unix_stop,
+     unix_funcs_count
+ };
+
+--- dlls/qcap/vfwcapture.c
++++ dlls/qcap/vfwcapture.c
+@@ -174,9 +174,13 @@
+
+         params.device = filter->device;
+         params.data = data;
+-        if (!V4L_CALL( read_frame, &params ))
++        hr = V4L_CALL( read_frame, &params );
++        if (hr != S_OK)
+         {
+             IMediaSample_Release(sample);
++            /* A paused graph can resume on this same thread. */
++            if (hr == E_ABORT) continue;
++            ERR("Camera read failed, hr %#lx.\n", hr);
+             break;
+         }
+
+@@ -239,13 +243,15 @@
+ {
+     struct vfw_capture *filter = impl_from_strmbase_filter(iface);
+
++    struct start_params params = {filter->device};
++
+     if (!filter->source.pin.peer)
+         return S_OK;
+
+     EnterCriticalSection(&filter->state_cs);
+     filter->state = State_Paused;
+     LeaveCriticalSection(&filter->state_cs);
+-    return S_OK;
++    return V4L_CALL( stop, &params );
+ }
+
+ static HRESULT vfw_capture_cleanup_stream(struct strmbase_filter *iface)
+--- dlls/qcap/v4l.c
++++ dlls/qcap/v4l.c
+@@ -655,6 +655,7 @@
+     v4l_device_get_prop,
+     v4l_device_set_prop,
+     v4l_device_read_frame,
++    v4l_device_stop,
+ };
+
+ C_ASSERT( ARRAYSIZE(__wine_unix_call_funcs) == unix_funcs_count );
+@@ -698,6 +699,7 @@
+     mt32->bTemporalCompression = mt->bTemporalCompression;
+     mt32->lSampleSize          = mt->lSampleSize;
+     mt32->formattype           = mt->formattype;
++    mt32->pUnk                 = 0;
+ }
+
+ static NTSTATUS wow64_v4l_device_create( void *args )
+@@ -948,6 +950,7 @@
+     wow64_v4l_device_get_prop,
+     v4l_device_set_prop,
+     wow64_v4l_device_read_frame,
++    v4l_device_stop,
+ };
+
+ C_ASSERT( ARRAYSIZE(__wine_unix_call_wow64_funcs) == unix_funcs_count );

@@ -18,6 +18,7 @@ id=$(plutil -extract CFBundleIdentifier raw "$info")
 case "$id" in
     org.p11.client.portable.wine10) wine=10 ;;
     org.p11.client.portable.wine11) wine=11 ;;
+    org.p11.client.portable.wine17) wine=17 ;;
     *) fail "原应用不是可更新的独立安装版。" ;;
 esac
 signer='anchor apple generic and certificate 1[field.1.2.840.113635.100.6.2.6] and certificate leaf[field.1.2.840.113635.100.6.1.13] and certificate leaf[subject.OU] = "GGM8M63XBU"'

@@ -130,7 +130,7 @@ final class GeneratorWindow: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     @objc private func exportApp() {
         guard !busy, case .empty = targetState, let installer else { return }
-        let engine: WineEngine = engineButton.indexOfSelectedItem == 0 ? .wine10 : .wine11
+        let engine = WineEngine.exportChoices[engineButton.indexOfSelectedItem]
         runClientOperation("导出") { target, report in
             try await GeneratorCore.export(target: target, installer: installer, engine: engine, progress: report)
             return true
@@ -264,14 +264,15 @@ final class GeneratorWindow: NSObject, NSApplicationDelegate, NSWindowDelegate {
         engineButton.isEnabled = false
         switch targetState {
         case .empty:
-            engineButton.isEnabled = !busy && WineEngine.recommended == .wine11
+            engineButton.isEnabled = !busy && WineEngine.exportChoices.count > 1
             targetHint.stringValue = installer == nil
                 ? "选择安装包后，将在此文件夹创建 APP。"
                 : "安装包已就绪，可导出到此文件夹。"
             exportButton.isEnabled = !busy && installer != nil
             if exportButton.isEnabled { window.defaultButtonCell = exportButton.cell as? NSButtonCell }
         case .installed(let engine, let signedUpdates):
-            engineButton.selectItem(at: engine == .wine10 ? 0 : 1)
+            engineButton.removeAllItems()
+            engineButton.addItem(withTitle: "Wine \(engine.rawValue)")
             targetHint.stringValue = signedUpdates
                 ? "独立安装版将从 GitHub 获取签名更新包，保留 Developer ID 签名、资料和 Wine 版本。"
                 : "此处已有 APP，更新会保留资料和 Wine 版本，并使用本机临时签名。"
@@ -350,7 +351,9 @@ final class GeneratorWindow: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     private func selectDefaultEngine() {
-        engineButton.selectItem(at: WineEngine.recommended == .wine10 ? 0 : 1)
+        engineButton.removeAllItems()
+        engineButton.addItems(withTitles: WineEngine.exportChoices.map { "Wine " + $0.rawValue })
+        engineButton.selectItem(at: 0)
     }
 
     private func configureWindow() {
@@ -410,9 +413,8 @@ final class GeneratorWindow: NSObject, NSApplicationDelegate, NSWindowDelegate {
         status.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         let statusRow = NSStackView(views: [spinner, status, NSView(), percent, finderButton])
         statusRow.spacing = 8
-        engineButton.addItems(withTitles: ["Wine 10.0", "Wine 11.0"])
         selectDefaultEngine()
-        engineButton.toolTip = "Wine 11.0 需要 macOS 26.4 或更新版本。更新时沿用已安装的版本。"
+        engineButton.toolTip = "Wine 17.0 需要 macOS 27.0 或更新版本，Wine 11.0 需要 macOS 26.4 或更新版本。兼容模式可选 Wine 10.0。更新时保留原有 Wine 版本。"
         let actions = NSStackView(views: [engineButton, NSView(), updateButton, exportButton])
         actions.spacing = 10
         let separator = NSBox()

@@ -1,4 +1,5 @@
 import Foundation
+import SystemConfiguration
 
 enum Bridge {
     static func configure(_ runtime: Runtime) throws {
@@ -27,9 +28,29 @@ enum Bridge {
         }
     }
 
+    static func prepareConnectionSettings(_ runtime: Runtime, client: URL) throws {
+        guard let settings = SCDynamicStoreCopyProxies(nil) as? [String: Any] else {
+            throw LauncherFailure("无法读取 macOS 自动代理设置。")
+        }
+        if settings[kSCPropNetProxiesProxyAutoDiscoveryEnable as String] as? Bool == true ||
+            settings[kSCPropNetProxiesProxyAutoConfigEnable as String] as? Bool == true { return }
+        try run(runtime, [runtime.bundle.resourceURL!.appendingPathComponent("Window.exe").path,
+                          "prepare-network", client.lastPathComponent])
+    }
+
     static func show(_ runtime: Runtime, client: URL) throws {
         try run(runtime, [runtime.bundle.resourceURL!.appendingPathComponent("Window.exe").path,
                           "show", client.lastPathComponent])
+    }
+
+    static func prepareQuit(_ runtime: Runtime, client: URL) throws {
+        guard runtime.engine == .wine17, client.lastPathComponent.lowercased() == "penglab.exe" else { return }
+        do {
+            try run(runtime, [runtime.bundle.resourceURL!.appendingPathComponent("Window.exe").path,
+                              "prepare-quit", client.lastPathComponent])
+        } catch {
+            throw LauncherFailure("无法确认鹏实 e 主窗口已收起。请检查是否有待处理的窗口。\n\(error.localizedDescription)")
+        }
     }
 
     static func showHidden(_ runtime: Runtime, client: URL, pid: UInt32, window: UInt64) throws {

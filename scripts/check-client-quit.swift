@@ -7,8 +7,17 @@ func fail(_ message: String) -> Never {
     exit(1)
 }
 
-guard CommandLine.arguments.count == 2 else {
-    fail("用法：check-client-quit 已启动的自行打包版.app")
+// AppKit can keep isTerminated false after a Launch Services process is gone.
+// Signal 0 checks the original PID without sending a signal.
+func isRunning(_ pid: pid_t) -> Bool {
+    if kill(pid, 0) == 0 { return true }
+    guard errno == ESRCH else { fail("无法确认进程 \(pid) 的状态，错误码 \(errno)") }
+    return false
+}
+
+let viaLauncher = CommandLine.arguments.count == 3 && CommandLine.arguments[2] == "--launcher"
+guard CommandLine.arguments.count == 2 || viaLauncher else {
+    fail("用法：check-client-quit 已启动的自行打包版.app [--launcher]")
 }
 
 let target = URL(fileURLWithPath: CommandLine.arguments[1]).standardizedFileURL.path
@@ -33,10 +42,18 @@ guard let data = try? Data(contentsOf: bindingURL),
     fail("找不到该应用绑定的数据目录")
 }
 
-print("Quit client \(client.processIdentifier), supervisor \(supervisor.processIdentifier)")
-guard client.terminate() else { fail("系统拒绝客户端 Quit") }
-let deadline = Date().addingTimeInterval(35)
-while !client.isTerminated || !supervisor.isTerminated {
+// The app menu targets the supervisor. Quitting the Wine child bypasses that path.
+let recipient = viaLauncher ? supervisor : client
+let clientPID = client.processIdentifier
+let supervisorPID = supervisor.processIdentifier
+guard clientPID > 0, supervisorPID > 0, isRunning(clientPID), isRunning(supervisorPID) else {
+    fail("退出请求前客户端或 P11 主管已停止")
+}
+let start = Date()
+print("Quit \(recipient.processIdentifier), client \(client.processIdentifier), supervisor \(supervisor.processIdentifier)")
+guard recipient.terminate() else { fail("系统拒绝退出请求") }
+let deadline = start.addingTimeInterval(35)
+while isRunning(clientPID) || isRunning(supervisorPID) {
     if Date() >= deadline { fail("Quit 后客户端或 P11 主管仍在运行") }
     RunLoop.current.run(until: Date().addingTimeInterval(0.2))
 }
@@ -49,3 +66,4 @@ guard flock(descriptor, LOCK_EX | LOCK_NB) == 0 else {
 }
 close(descriptor)
 print("PASS: client and supervisor exited; data lock released")
+print("Elapsed seconds", Date().timeIntervalSince(start))

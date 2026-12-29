@@ -8,6 +8,38 @@
 static const WCHAR *client_name;
 static HWND best;
 
+static LSTATUS prepare_network(void)
+{
+    static const WCHAR path[] = L"Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings";
+    static const WCHAR name[] = L"DefaultConnectionSettings";
+    static const WCHAR *const explicit_settings[] = {L"ProxyServer", L"ProxyOverride", L"AutoConfigURL", L"AutoDetect"};
+    HKEY settings, connections;
+    LSTATUS status = RegOpenKeyExW(HKEY_CURRENT_USER, path, 0, KEY_READ | KEY_CREATE_SUB_KEY, &settings);
+    if (status) return status;
+
+    DWORD enabled, size = sizeof(enabled);
+    status = RegGetValueW(settings, NULL, L"ProxyEnable", RRF_RT_REG_DWORD, NULL, &enabled, &size);
+    if (status != ERROR_FILE_NOT_FOUND && (status || enabled)) goto done;
+    for (size_t i = 0; i < ARRAYSIZE(explicit_settings); ++i) {
+        status = RegQueryValueExW(settings, explicit_settings[i], NULL, NULL, NULL, NULL);
+        if (status != ERROR_FILE_NOT_FOUND) goto done;
+    }
+    status = RegCreateKeyExW(settings, L"Connections", 0, NULL, 0, KEY_QUERY_VALUE | KEY_SET_VALUE,
+                             NULL, &connections, NULL);
+    if (status) goto done;
+    status = RegQueryValueExW(connections, name, NULL, NULL, NULL, NULL);
+    if (status == ERROR_FILE_NOT_FOUND) {
+        // Wine defaults to WPAD without this value. Its PAC download blocks the
+        // chat thread for 60 seconds. Use Wine's WinINet record with PROXY_TYPE_DIRECT.
+        const DWORD defaults[16] = {0x46, 0, 1};
+        status = RegSetValueExW(connections, name, 0, REG_BINARY, (const BYTE *)defaults, sizeof(defaults));
+    }
+    RegCloseKey(connections);
+done:
+    RegCloseKey(settings);
+    return status;
+}
+
 static BOOL is_client_window(HWND window)
 {
     DWORD pid;
@@ -54,6 +86,69 @@ static BOOL is_main_window(HWND window)
         !(GetWindowLongW(window, GWL_EXSTYLE) & (WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE)) &&
         GetClassNameW(window, cls, ARRAYSIZE(cls)) && !wcscmp(cls, L"Qt51518QWindowIcon") &&
         GetWindowTextLengthW(window) > 0;
+}
+
+// The login dialog shares the product title, but lacks both sizing buttons.
+// Only pre-close a lone chat window. Other windows keep normal session handling.
+static BOOL CALLBACK find_chat_window(HWND window, LPARAM param)
+{
+    if (!IsWindowVisible(window) || !is_client_window(window)) return TRUE;
+    RECT rect;
+    WCHAR cls[80];
+    if ((GetWindowLongW(window, GWL_EXSTYLE) & WS_EX_TOOLWINDOW) &&
+        GetWindowRect(window, &rect) && rect.right - rect.left == 1 && rect.bottom - rect.top == 1 &&
+        GetClassNameW(window, cls, ARRAYSIZE(cls)) && !wcscmp(cls, L"Qt51518QWindowToolSaveBits"))
+        return TRUE; // Qt's invisible 1x1 tray helper has WS_VISIBLE.
+
+    WCHAR title[16];
+    const DWORD buttons = WS_MINIMIZEBOX | WS_MAXIMIZEBOX;
+    if (best || !is_main_window(window) || GetWindow(window, GW_OWNER) || !IsWindowEnabled(window) ||
+        (GetWindowLongW(window, GWL_STYLE) & buttons) != buttons ||
+        (GetClassLongW(window, GCL_STYLE) & CS_NOCLOSE) ||
+        !GetWindowTextW(window, title, ARRAYSIZE(title)) || wcscmp(title, L"鹏实e")) {
+        *(BOOL *)param = TRUE;
+        return FALSE;
+    }
+    best = window;
+    return TRUE;
+}
+
+static void CALLBACK chat_closed(HWINEVENTHOOK hook, DWORD event, HWND window, LONG object,
+                                 LONG child, DWORD thread, DWORD time)
+{
+    if (window == best && object == OBJID_WINDOW && child == CHILDID_SELF &&
+        (event == EVENT_OBJECT_HIDE || event == EVENT_OBJECT_DESTROY)) PostQuitMessage(0);
+}
+
+static int prepare_quit(void)
+{
+    BOOL other = FALSE;
+    if (!EnumWindows(find_chat_window, (LPARAM)&other)) return other ? 0 : 1;
+    if (!best) return 0;
+
+    // Qt cancels WM_QUERYENDSESSION when closing the chat window to the tray.
+    // Its normal close command returns before the window is actually hidden.
+    DWORD pid;
+    if (!GetWindowThreadProcessId(best, &pid)) return 1;
+    // Wine rejects cross-process thread hooks. Filter by PID and the exact HWND.
+    HWINEVENTHOOK hook = SetWinEventHook(EVENT_OBJECT_DESTROY, EVENT_OBJECT_HIDE, NULL,
+                                        chat_closed, pid, 0, WINEVENT_OUTOFCONTEXT);
+    if (!hook) return 1;
+    // The GUI thread can be unavailable for about a minute immediately after login.
+    UINT_PTR timer = SetTimer(NULL, 0, 90000, NULL);
+    int result = 1;
+    if (timer && PostMessageW(best, WM_SYSCOMMAND, SC_CLOSE, 0)) {
+        MSG msg;
+        int status;
+        while ((status = GetMessageW(&msg, NULL, 0, 0)) > 0) {
+            if (msg.message == WM_TIMER && msg.wParam == timer) break;
+            DispatchMessageW(&msg);
+        }
+        if (status == 0 && !IsWindowVisible(best)) result = 0;
+    }
+    if (timer) KillTimer(NULL, timer);
+    UnhookWinEvent(hook);
+    return result;
 }
 
 static DWORD watched_pid;
@@ -190,6 +285,8 @@ int wmain(int argc, WCHAR **argv)
         return 0;
     }
     if (!wcscmp(argv[1], L"watch")) return watch_documents();
+    if (!wcscmp(argv[1], L"prepare-network")) return prepare_network();
+    if (!wcscmp(argv[1], L"prepare-quit")) return prepare_quit();
     if (wcscmp(argv[1], L"show")) return 2;
     EnumWindows(find_window, 0);
     // A reopen can arrive while the client is still creating its first window.

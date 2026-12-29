@@ -6,7 +6,7 @@ app="$2/Contents"
 layout="$app/Resources/Wine/lib/wine"
 version=$(/usr/bin/plutil -extract WineVersion raw "$app/Resources/Settings.plist")
 case "$version" in
-    10.0|11.0) ;;
+    10.0|11.0|17.0) ;;
     *) echo "不支持的 Wine 版本 $version" >&2; exit 1 ;;
 esac
 driver="$(dirname "$0")/winemac-$version.so"
@@ -14,7 +14,7 @@ driver="$(dirname "$0")/winemac-$version.so"
 install -m755 "$driver" "$layout/aarch64-unix/winemac.so"
 for arch in aarch64-windows i386-windows; do
     mkdir -p "$layout/$arch"
-    cp -c "$engine/$arch/winemac.drv" "$layout/$arch/"
+    /bin/cp -c "$engine/$arch/winemac.drv" "$layout/$arch/"
 done
 # Older standalone clients started the launcher as a background agent.
 /usr/bin/plutil -replace LSUIElement -bool false "$app/Info.plist"

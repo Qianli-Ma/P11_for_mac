@@ -1,25 +1,32 @@
 import CryptoKit
 import Foundation
 
-// The import layout is specific to the official 3.5.0.4411 browser in the client updater.
-enum BrowserCompatibility {
-    static let original = "99f71063422fec8ce3e6e6ebccf8087c538e5ec23495f251a194589d49588b8c"
-    private static let compatible = "184fbe4d6d63be69c1a8b6610486c8cef6179e0d665d0d70f1efe830a0edd41d"
+// Both verified browsers share an import layout but have distinct input and output hashes.
+struct BrowserCompatibility {
+    static let v34 = Self(version: "3.4.0.2803",
+        original: "97513ba87f40bf671344bd26f24da24bff94c5a445dafa895de17a5b3d0567a3",
+        compatible: "bf8d2e654cec3fa14b17cfe2365ef954c65b3d48e71647c2150537ad7d800fc3")
+    static let v35 = Self(version: "3.5.0.4411",
+        original: "99f71063422fec8ce3e6e6ebccf8087c538e5ec23495f251a194589d49588b8c",
+        compatible: "184fbe4d6d63be69c1a8b6610486c8cef6179e0d665d0d70f1efe830a0edd41d")
+    let version: String
+    let original: String
+    private let compatible: String
     private static let component = "PenglabBrowserCompat"
 
-    static func prepare(browser: URL, root: URL, bundle: Bundle) throws {
-        guard let source = bundle.url(forResource: component, withExtension: "dll") else {
+    func prepare(browser: URL, root: URL, bundle: Bundle) throws {
+        guard let source = bundle.url(forResource: Self.component, withExtension: "dll") else {
             throw LauncherFailure("缺少浏览器兼容组件。请使用 P11 Packager 更新此应用。")
         }
         let input = try Data(contentsOf: browser)
-        let hash = digest(input)
+        let hash = Self.digest(input)
         guard hash == original || hash == compatible else {
             throw LauncherFailure("已安装的浏览器与验证样本不匹配。")
         }
         let fm = FileManager.default
         let originals = root.appendingPathComponent("BrowserOriginals")
         let backup = originals.appendingPathComponent(original + ".exe")
-        let output = hash == original ? try addImport(to: input) : nil
+        let output = hash == original ? try Self.addImport(to: input, matching: compatible) : nil
         if output != nil, !fm.fileExists(atPath: backup.path) {
             try fm.createDirectory(at: originals, withIntermediateDirectories: true)
             try input.write(to: backup, options: .atomic)
@@ -27,7 +34,7 @@ enum BrowserCompatibility {
         guard try fileDigest(backup).hash == original else {
             throw LauncherFailure("原版浏览器备份校验失败。")
         }
-        let dll = browser.deletingLastPathComponent().appendingPathComponent(component + ".dll")
+        let dll = browser.deletingLastPathComponent().appendingPathComponent(Self.component + ".dll")
         let library = try Data(contentsOf: source)
         if fm.fileExists(atPath: dll.path) {
             guard dll.resolvingSymlinksInPath().path == dll.path, try Data(contentsOf: dll) == library else {
@@ -39,7 +46,7 @@ enum BrowserCompatibility {
         if let output { try output.write(to: browser, options: .atomic) }
     }
 
-    private static func addImport(to input: Data) throws -> Data {
+    private static func addImport(to input: Data, matching compatible: String) throws -> Data {
         // These offsets refer to the input digest above. Keep all six existing imports.
         let sectionRVA: UInt32 = 0x23c000
         let sectionOffset = 2_286_592

@@ -150,8 +150,6 @@ enum GeneratorCore {
             throw LauncherFailure("安装未完成或找不到新安装的客户端主程序。请确认安装完成后重试。")
         }
         try runtime.remember(client)
-        report("正在结束安装会话", nil)
-        try runtime.finishInstallation()
         report("正在生成应用图标", nil)
         let iconNotice = makeIcon(installer: input, client: client, data: data)
         if let iconNotice {

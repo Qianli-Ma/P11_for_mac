@@ -1,5 +1,4 @@
 import AppKit
-import os
 
 @MainActor
 enum ToolUpdate {
@@ -81,25 +80,5 @@ enum ToolUpdate {
         scroll.documentView = text
         alert.accessoryView = scroll
         return await alert.beginSheetModal(for: window) == .alertFirstButtonReturn
-    }
-}
-
-private final class UpdateDownload: NSObject, URLSessionTaskDelegate {
-    private let progress: @Sendable (Double) -> Void
-    private let observation = OSAllocatedUnfairLock<NSKeyValueObservation?>(initialState: nil)
-
-    init(progress: @escaping @Sendable (Double) -> Void) {
-        self.progress = progress
-    }
-
-    func urlSession(_ session: URLSession, didCreateTask task: URLSessionTask) {
-        let observer = task.observe(\.countOfBytesReceived, options: [.old, .new]) { [progress] task, change in
-            let expected = task.countOfBytesExpectedToReceive
-            guard expected > 0, let received = change.newValue else { return }
-            let fraction = Double(received) / Double(expected)
-            guard Int(fraction * 100) != Int(Double(change.oldValue ?? 0) / Double(expected) * 100) else { return }
-            progress(fraction)
-        }
-        observation.withLock { $0 = observer }
     }
 }

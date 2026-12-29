@@ -9,25 +9,46 @@ struct LauncherFailure: LocalizedError {
     var errorDescription: String? { message }
 }
 
+struct SessionEndRejected: LocalizedError {
+    var errorDescription: String? { "Wine 未能结束会话（退出码 1）。请检查是否有待处理的窗口，再重试退出。" }
+}
+
 enum WineEngine: String {
     case wine10 = "10.0"
     case wine11 = "11.0"
+    case wine17 = "17.0"
 
     static func portableEngine(for identifier: String?) -> Self? {
         switch identifier {
         case "org.p11.client.portable.wine10": return .wine10
         case "org.p11.client.portable.wine11": return .wine11
+        case "org.p11.client.portable.wine17": return .wine17
         default: return nil
         }
     }
 
-    static var recommended: Self {
-        if #available(macOS 26.4, *) { return .wine11 }
-        return .wine10
+    static var exportChoices: [Self] {
+        if #available(macOS 27.0, *) { return [.wine17, .wine11, .wine10] }
+        if #available(macOS 26.4, *) { return [.wine11, .wine10] }
+        return [.wine10]
     }
 
-    var settingsName: String { self == .wine10 ? "Wine10" : "Settings" }
-    var minimumSystem: String { self == .wine10 ? "15.0" : "26.4" }
+    static var recommended: Self { exportChoices[0] }
+    var packageName: String {
+        switch self {
+        case .wine10: return "Wine10"
+        case .wine11: return "Wine11"
+        case .wine17: return "Wine17"
+        }
+    }
+    var settingsName: String { self == .wine17 ? "Settings" : packageName }
+    var minimumSystem: String {
+        switch self {
+        case .wine10: return "15.0"
+        case .wine11: return "26.4"
+        case .wine17: return "27.0"
+        }
+    }
 }
 
 struct RuntimeSettings: Decodable {
@@ -43,13 +64,13 @@ struct RuntimeSettings: Decodable {
 
 typealias StatusReport = @Sendable (String, Double?) -> Void
 
-struct Runtime {
+struct Runtime: Sendable {
     let root: URL
     let cacheRoot: URL
     let settings: RuntimeSettings
     let engine: WineEngine
     let settingsURL: URL
-    private let fm = FileManager.default
+    private var fm: FileManager { .default }
 
     var prefix: URL { root.appendingPathComponent("prefix", isDirectory: true) }
     var engineDirectory: URL {
@@ -96,10 +117,8 @@ struct Runtime {
             throw LauncherFailure("独立安装版的应用标识与内置 Wine 版本不一致。")
         }
         self.engine = selected
-        if selected == .wine11 {
-            guard #available(macOS 26.4, *) else {
-                throw LauncherFailure("Wine 11.0 需要 macOS 26.4 或更新版本。请使用 Wine 10.0 导出新应用。")
-            }
+        guard WineEngine.exportChoices.contains(selected) else {
+            throw LauncherFailure("Wine \(selected.rawValue) 需要 macOS \(selected.minimumSystem) 或更新版本。请使用 Wine 10.0 导出新应用。")
         }
     }
 
@@ -164,9 +183,20 @@ struct Runtime {
     }
 
     func clientProcess(_ client: URL) -> Process {
-        let task = wineProcess([client.path], directory: client.deletingLastPathComponent())
+        bundledWineProcess([client.path], directory: client.deletingLastPathComponent())
+    }
+
+    private func bundledWineProcess(_ arguments: [String], directory: URL) -> Process {
+        let task = wineProcess(arguments, directory: directory)
         let contents = engineDirectory.appendingPathComponent("MetalSharp-Wine.app/Contents")
-        task.executableURL = bundle.bundleURL.appendingPathComponent("Contents/MacOS/wine")
+        let loader = bundle.bundleURL.appendingPathComponent("Contents/MacOS/wine")
+        if engine == .wine17 {
+            // The thin bundle starts the inner Wine loader directly, so it needs the wrapper's 4 KB page mode.
+            task.executableURL = bundle.bundleURL.appendingPathComponent("Contents/Helpers/Wine4K")
+            task.arguments = [loader.path] + arguments
+        } else {
+            task.executableURL = loader
+        }
         for (variable, path) in [("WINESERVER", "MacOS/wineserver"), ("WINEDLLPATH", "lib/wine"),
                                  ("WINELOADER", "lib/wine/aarch64-unix/wine"), ("WINEDATADIR", "share/wine")] {
             task.environment?[variable] = contents.appendingPathComponent(path).path
@@ -190,8 +220,20 @@ struct Runtime {
         return task
     }
 
+    enum SetupMode { case existing, nativeProgress, wineDialog }
+
+    var setupMode: SetupMode {
+        guard !fm.fileExists(atPath: prefix.path) else { return .existing }
+        // Wine's FDICopy adds 3 to the cabinet path length before testing MAX_PATH.
+        // Keep its Mono error prompt visible when the Z: path may exceed that limit.
+        let cabinet = engineDirectory.appendingPathComponent(
+            "MetalSharp-Wine.app/Contents/share/wine/mono/wine-mono-11.3.99/support/winemono-support.cab")
+        return ("Z:" + cabinet.path).utf8.count + 3 <= 260 ? .nativeProgress : .wineDialog
+    }
+
     func install(_ installer: URL, report: StatusReport) async throws -> URL? {
-        report("正在准备 Windows 环境", nil)
+        report("正在准备 Wine \(settings.WineVersion) 运行环境", nil)
+        let mode = setupMode
         if WineEngine.portableEngine(for: bundle.bundleIdentifier) != nil {
             // Extract beside the prefix so tar never writes into a drive Wine is still creating.
             let staging = root.appendingPathComponent(".install-" + UUID().uuidString)
@@ -202,25 +244,66 @@ struct Runtime {
             }
             async let unpack: Void = Self.run("/usr/bin/tar", ["-xf", installer.path, "-C", staging.path],
                                               action: "展开客户端")
-            try initializeWine()
+            try initializeWine(mode, report: report)
             report("正在应用显示设置", nil)
             try finishInstallation()
+            report("正在展开客户端", nil)
             try await unpack
             let destination = prefix.appendingPathComponent("drive_c/Program Files (x86)/penglab")
             try fm.moveItem(at: staging.appendingPathComponent("penglab"), to: destination)
             return destination.appendingPathComponent("penglab.exe")
         }
-        try initializeWine()
+        try initializeWine(mode, report: report)
+        if mode != .existing {
+            // A GUI installer must start on a new desktop with the normal Mac driver.
+            report("正在应用显示设置", nil)
+            try finishInstallation()
+        }
         if let client = try await installCompatiblePackage(installer, report: report) { return client }
         let prior = Set(try clientCandidates())
         report("请在安装程序窗口完成安装，或选择取消", nil)
         try runInstallStep(wineProcess([installer.path], directory: installer.deletingLastPathComponent()), action: "客户端安装程序")
         let added = Set(try clientCandidates()).subtracting(prior)
+        if mode != .existing {
+            report("正在结束安装会话", nil)
+            try finishInstallation()
+        }
         return added.count == 1 ? added.first : nil
     }
 
-    private func initializeWine() throws {
-        try runInstallStep(wineProcess(["wineboot", "-i"], directory: root), action: "初始化 Wine")
+    private func startFirstDesktop() throws {
+        // Wineboot always creates a wait dialog. Use Wine's null display for
+        // this first desktop only, while AppKit reports progress.
+        try fm.createDirectory(at: prefix, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+        do {
+            let registry = #"""
+            WINE REGISTRY Version 2
+
+            [Software\\Wine\\Drivers]
+            "Graphics"="null"
+
+            """#
+            try Data(registry.utf8).write(to: prefix.appendingPathComponent("user.reg"), options: .withoutOverwriting)
+            try runInstallStep(wineProcess(["wineboot", "-i"], directory: root), action: "初始化 Wine")
+            let restore = ["reg", "delete", #"HKCU\Software\Wine\Drivers"#, "/v", "Graphics", "/f", "/reg:64"]
+            try wait(wineProcess(restore, directory: root), action: "恢复 Wine 显示驱动")
+        } catch {
+            do {
+                try discardInstallationSession()
+                try fm.removeItem(at: prefix)
+            } catch { NSLog("无法清理初始化未完成的运行环境：%@", error.localizedDescription) }
+            throw error
+        }
+    }
+
+    private func initializeWine(_ mode: SetupMode, report: StatusReport) throws {
+        switch mode {
+        case .nativeProgress:
+            try startFirstDesktop()
+        case .existing, .wineDialog:
+            if mode == .wineDialog { report("Wine 路径较长，将显示 Wine 初始化窗口", nil) }
+            try runInstallStep(wineProcess(["wineboot", "-i"], directory: root), action: "初始化 Wine")
+        }
         // New Wine profiles link Documents to the real home, which would mix client sessions.
         let users = prefix.appendingPathComponent("drive_c/users")
         for profile in try fm.contentsOfDirectory(at: users, includingPropertiesForKeys: nil) {
@@ -232,18 +315,27 @@ struct Runtime {
         }
     }
 
-    func finishInstallation() throws {
+    private func finishInstallation() throws {
         // Wine's first desktop can retain its original scale until the session ends.
         try applyDisplaySettings()
         try shutdown(clientProcess: nil)
+    }
+
+    // Packager initializes the prefix before the client and its private loader exist.
+    private var usesWine17ClientLayout: Bool {
+        engine == .wine17 && bundle.bundleIdentifier != "org.p11.generator"
     }
 
     func applyDisplaySettings() throws {
         guard let display = bundle.url(forResource: "Display", withExtension: "reg") else {
             throw LauncherFailure("缺少显示设置文件 Display.reg。")
         }
-        try wait(wineProcess(["reg", "import", display.path, "/reg:64"], directory: root),
-                 action: "应用 Wine 显示设置")
+        // The first Wine process also starts wineboot and the device services.
+        // Use the same local host lookup as the client from the start.
+        let arguments = ["reg", "import", display.path, "/reg:64"]
+        let task = usesWine17ClientLayout ? bundledWineProcess(arguments, directory: root)
+                                           : wineProcess(arguments, directory: root)
+        try wait(task, action: "应用 Wine 显示设置")
     }
 
     private func runInstallStep(_ task: Process, action: String) throws {
@@ -306,8 +398,10 @@ struct Runtime {
         try runServer(["-w"], action: "等待 Wine 退出")
     }
 
-    func shutdown(clientProcess: Process?) throws {
+    func shutdown(clientProcess: Process?, watcher: Process? = nil) throws {
         try endSession()
+        // Keep observing the client if it declines the first shutdown request.
+        if let watcher, watcher.isRunning { watcher.terminate() }
         if try finishWineExit() { return }
         // Wine can miss a client that starts creating windows after the first shutdown.
         if clientProcess?.isRunning == true {
@@ -326,7 +420,23 @@ struct Runtime {
     }
 
     private func endSession() throws {
-        try wait(wineProcess(["wineboot", "--end-session", "--shutdown"], directory: root), action: "退出客户端")
+        var command = "wineboot"
+        if usesWine17ClientLayout {
+            guard let helper = bundle.url(forResource: "P11EndSession", withExtension: "exe") else {
+                throw LauncherFailure("缺少退出组件 P11EndSession.exe。")
+            }
+            command = helper.path
+        }
+        let task = wineProcess([command, "--end-session", "--shutdown"], directory: root)
+        try task.run()
+        task.waitUntilExit()
+        // Wine 17 returns 1 when shutdown_close_windows fails, including a cancelled quit.
+        if engine == .wine17, task.terminationReason == .exit, task.terminationStatus == 1 {
+            throw SessionEndRejected()
+        }
+        guard task.terminationStatus == 0 else {
+            throw LauncherFailure("退出客户端失败（退出码 \(task.terminationStatus)）。")
+        }
     }
 
     private func finishWineExit() throws -> Bool {

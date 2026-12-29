@@ -1,6 +1,7 @@
 import Foundation
 import CryptoKit
 import Darwin
+import os
 
 struct ReleaseIssue: LocalizedError {
     let errorDescription: String?
@@ -31,6 +32,7 @@ struct LauncherRelease: Decodable {
     struct Asset: Decodable {
         let name: String
         let browser_download_url: URL
+        var size: Int?
     }
     let tag_name: String
     let body: String?
@@ -41,6 +43,11 @@ struct LauncherRelease: Decodable {
     var versionText: String { tag_name.hasPrefix("v") ? String(tag_name.dropFirst()) : tag_name }
 
     static func repositoryURL(in app: Bundle) throws -> URL {
+        let repo = try repositoryName(in: app)
+        return URL(string: "https://api.github.com/repos/\(repo)")!
+    }
+
+    static func repositoryName(in app: Bundle) throws -> String {
         guard let configURL = app.url(forResource: "Settings", withExtension: "plist") else {
             throw ReleaseIssue("找不到 Settings.plist。")
         }
@@ -54,7 +61,7 @@ struct LauncherRelease: Decodable {
         guard segments.count == 2, segments.allSatisfy({ part in
             !part.isEmpty && part != "." && part != ".." && part.unicodeScalars.allSatisfy(allowed.contains)
         }) else { throw ReleaseIssue("ReleaseRepository 格式应为 owner/repo。") }
-        return URL(string: "https://api.github.com/repos/\(repo)")!
+        return repo
     }
 
     static func latest(in app: Bundle) async throws -> Self? {
@@ -174,5 +181,25 @@ extension ReleaseInstall {
         process.arguments = [String(getpid()), installed.path, staged.path]
         if let installer { process.arguments?.append(installer.path) }
         try process.run()
+    }
+}
+
+final class UpdateDownload: NSObject, URLSessionTaskDelegate {
+    private let progress: @Sendable (Double) -> Void
+    private let observation = OSAllocatedUnfairLock<NSKeyValueObservation?>(initialState: nil)
+
+    init(progress: @escaping @Sendable (Double) -> Void) {
+        self.progress = progress
+    }
+
+    func urlSession(_ session: URLSession, didCreateTask task: URLSessionTask) {
+        let observer = task.observe(\.countOfBytesReceived, options: [.old, .new]) { [progress] task, change in
+            let expected = task.countOfBytesExpectedToReceive
+            guard expected > 0, let received = change.newValue else { return }
+            let fraction = Double(received) / Double(expected)
+            guard Int(fraction * 100) != Int(Double(change.oldValue ?? 0) / Double(expected) * 100) else { return }
+            progress(fraction)
+        }
+        observation.withLock { $0 = observer }
     }
 }

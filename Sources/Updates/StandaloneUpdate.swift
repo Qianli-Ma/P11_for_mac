@@ -7,30 +7,9 @@ struct StandaloneUpdate {
     let build: Int
     let archive: URL
     let signature: URL
+    let size: Int?
+    let releaseBody: String?
     private let includesMenu: Bool
-
-    @concurrent
-    static func installAtLaunch(runtime: Runtime) async throws -> Bool {
-        let installed = runtime.bundle.bundleURL.resolvingSymlinksInPath()
-        guard let patch = try await lookup(runtime: runtime, source: runtime.bundle) else {
-            NSLog("P11 独立安装版 Wine %@ 已检查，无新构建", runtime.engine.rawValue)
-            return false
-        }
-        let root = try ReleaseInstall.stagingDirectory(beside: installed)
-        do {
-            let staged = try await patch.stage(runtime: runtime, source: runtime.bundle, in: root)
-            if FileManager.default.fileExists(atPath: runtime.prefix.path),
-               try !runtime.waitForWineExit(timeout: .seconds(1)) {
-                throw ReleaseIssue("原 Wine 会话仍在运行，请退出后再试。")
-            }
-            try ReleaseInstall.install(staged: staged, installed: installed, root: root)
-            NSLog("P11 独立安装版已验证构建 %d，准备替换并重启", patch.build)
-            return true
-        } catch {
-            ReleaseInstall.clean(root)
-            throw error
-        }
-    }
 
     // Packager can update the same path twice in one session. Bundle caches Info.plist.
     private struct Version: Decodable {
@@ -62,7 +41,7 @@ struct StandaloneUpdate {
     static func select(in release: LauncherRelease, engine: WineEngine, current: Int) throws -> Self? {
         guard !release.draft, release.tag_name == tag else { throw ReleaseIssue("独立安装版更新源不匹配。") }
         // Older updaters extract only five files, so menu patches use a distinct prefix.
-        let variant = engine == .wine10 ? "Wine10-b" : "Wine11-b"
+        let variant = engine.packageName + "-b"
         let menuPrefix = "P11-Menu-" + variant
         let prefixes = ["P11-" + variant, menuPrefix]
         var packages = [Int: String]()
@@ -82,11 +61,13 @@ struct StandaloneUpdate {
         }
         guard build > current else { return nil }
         return try Self(build: build, archive: release.asset(name), signature: release.asset(name + ".sig"),
+                        size: release.assets.first(where: { $0.name == name })?.size, releaseBody: release.body,
                         includesMenu: name.hasPrefix(menuPrefix))
     }
 
     @concurrent
-    func stage(runtime: Runtime, source: Bundle, in root: URL) async throws -> URL {
+    func stage(runtime: Runtime, source: Bundle, in root: URL,
+               meter: UpdateDownload? = nil, verifying: @MainActor @Sendable () -> Void = {}) async throws -> URL {
         guard let key = source.url(forResource: "UpdatePublicKey", withExtension: "txt") else {
             throw ReleaseIssue("找不到独立安装版更新公钥。")
         }
@@ -95,9 +76,11 @@ struct StandaloneUpdate {
         configuration.timeoutIntervalForResource = 45
         let session = URLSession(configuration: configuration)
         defer { session.finishTasksAndInvalidate() }
-        async let zip = LauncherRelease.download(archive, session: session)
+        async let zip = LauncherRelease.download(archive, session: session, delegate: meter)
         async let sig = LauncherRelease.download(signature, session: session)
         let bytes = try await (zip, sig)
+        await verifying()
+        try Task.checkCancellation()
         try ReleaseInstall.verify(archive: bytes.0, signature: bytes.1, publicKey: Data(contentsOf: key))
         NSLog("P11 独立安装版 %@ 已验签，%d 字节", archive.lastPathComponent, bytes.0.count)
         return try assemble(bytes.0, runtime: runtime, in: root)

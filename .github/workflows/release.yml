@@ -37,6 +37,7 @@ jobs:
           [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
           git merge-base --is-ancestor HEAD origin/main
           test "$GITHUB_REF_NAME" = "v$(plutil -extract CFBundleShortVersionString raw Resources/Info.plist)"
+          test -s "docs/releases/${GITHUB_REF_NAME#v}.md"
           gh api "repos/$GITHUB_REPOSITORY/releases" --jq '.[].tag_name' > "$RUNNER_TEMP/releases"
           if grep -Fxq "$GITHUB_REF_NAME" "$RUNNER_TEMP/releases"; then exit 1; fi
           test "$(uname -m)" = arm64
@@ -138,5 +139,5 @@ jobs:
         run: |
           set -euo pipefail
           tag=$GITHUB_REF_NAME
-          gh release create "$tag" --verify-tag --draft --title "P11 Packager ${tag#v}" --generate-notes dist/*.dmg dist/*.zip dist/*.zip.sig dist/*.sha256 dist/*-source.tar.gz
+          gh release create "$tag" --verify-tag --draft --title "P11 Packager ${tag#v}" --notes-file "docs/releases/${tag#v}.md" dist/*.dmg dist/*.zip dist/*.zip.sig dist/*.sha256 dist/*-source.tar.gz
           gh release edit "$tag" --draft=false --latest

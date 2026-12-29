@@ -125,12 +125,13 @@ final class Launcher: NSObject, NSApplicationDelegate {
         do {
             if try !StandaloneUpdate.isLocallySigned(at: runtime.bundle.bundleURL) {
                 updateStatus = "正在检查独立安装版更新"
-                if try await StandaloneUpdate.installAtLaunch(runtime: runtime) {
+                switch try await StandaloneUpdater(runtime).atLaunch(hasClient: client != nil) {
+                case .continuing(let message): updateStatus = message
+                case .restart:
                     setBusy(false)
                     NSApp.terminate(nil)
                     return
                 }
-                updateStatus = "本次启动已检查 GitHub，暂无新版本。"
             }
         } catch {
             let message = "独立安装版自动更新失败，继续使用当前版本。\(error.localizedDescription)"
@@ -163,17 +164,76 @@ final class Launcher: NSObject, NSApplicationDelegate {
     }
 
     @objc private func showAbout() {
-        guard let runtime else { return }
+        guard let runtime, !busy, !quitting, NSApp.modalWindow == nil else { return }
         let alert = ClientAbout.alert(runtime: runtime, client: client, updateStatus: updateStatus)
         NSApp.activate()
-        alert.runModal()
+        guard WineEngine.portableEngine(for: runtime.bundle.bundleIdentifier) != nil else {
+            alert.runModal()
+            return
+        }
+        do {
+            let updater = try StandaloneUpdater(runtime)
+            alert.addButton(withTitle: "更新日志")
+            if try StandaloneUpdate.isLocallySigned(at: runtime.bundle.bundleURL) {
+                if alert.runModal() == .alertSecondButtonReturn { updater.showNotes(updated: false) }
+                return
+            }
+            var preferences = try StandalonePreferences.read(at: runtime.root)
+            alert.addButton(withTitle: "检查更新…")
+            alert.showsSuppressionButton = true
+            alert.suppressionButton?.title = "以后自动安装更新"
+            alert.suppressionButton?.state = preferences.automatic ? .on : .off
+            let action = alert.runModal()
+            if let checkbox = alert.suppressionButton, preferences.automatic != (checkbox.state == .on) {
+                preferences.automatic = checkbox.state == .on
+                try preferences.save(at: runtime.root)
+            }
+            if action == .alertSecondButtonReturn { updater.showNotes(updated: false) }
+            if action == .alertThirdButtonReturn {
+                setBusy(true)
+                Task { await checkStandalone(updater, preferences: preferences) }
+            }
+        } catch { reportFailure(error.localizedDescription) }
+    }
+
+    private func checkStandalone(_ updater: StandaloneUpdater, preferences: StandalonePreferences) async {
+        do {
+            let result = try await updater.check(preferences: preferences, manual: true) {
+                guard self.process != nil || self.watcher != nil else { return }
+                let task = self.process
+                try await Task.detached { [runtime = updater.runtime] in try runtime.shutdown(clientProcess: task) }.value
+                self.stopWatcher()
+                self.process = nil
+            }
+            setBusy(false)
+            switch result {
+            case .restart: NSApp.terminate(nil)
+            case .continuing(let message):
+                updateStatus = message
+                statusItem?.button?.toolTip = message
+                let alert = NSAlert()
+                alert.messageText = "鹏实 e 软件更新"
+                alert.informativeText = message
+                alert.runModal()
+            }
+        } catch {
+            updateStatus = error.localizedDescription
+            reportFailure(error.localizedDescription)
+            if process == nil { open() }
+        }
     }
 
     private func configureLauncherWindow() {
-        window.title = "P11 启动器"
+        window.title = generated ? appName : "P11 启动器"
         window.isReleasedWhenClosed = false
-        let title = NSTextField(labelWithString: "Windows 客户端")
-        title.font = .systemFont(ofSize: 23, weight: .semibold)
+        if generated {
+            window.styleMask = [.titled]
+            window.titleVisibility = .hidden
+            window.titlebarAppearsTransparent = true
+            window.setContentSize(NSSize(width: 396, height: 158))
+        }
+        let title = NSTextField(labelWithString: generated ? "首次打开鹏实 e" : "Windows 客户端")
+        title.font = .systemFont(ofSize: generated ? 20 : 23, weight: .semibold)
         badge.image = NSApp.applicationIconImage
         badge.imageScaling = .scaleProportionallyUpOrDown
         let heading = NSStackView(views: [badge, title])
@@ -199,7 +259,8 @@ final class Launcher: NSObject, NSApplicationDelegate {
         let actions = NSStackView(views: [select, openClient, update])
         actions.spacing = 8
         actions.addArrangedSubview(cancelInstall)
-        for row in [heading, status, progress, actions] { surface.addArrangedSubview(row) }
+        for row in [heading, status, progress] { surface.addArrangedSubview(row) }
+        if !generated { surface.addArrangedSubview(actions) }
         let content = window.contentView!
         content.addSubview(surface)
         NSLayoutConstraint.activate([
@@ -281,7 +342,8 @@ final class Launcher: NSObject, NSApplicationDelegate {
 
     private func startInstall(_ installer: URL, runtime: Runtime) {
         guard FileManager.default.isReadableFile(atPath: installer.path) else {
-            finish("无法读取所选安装包，请重新选择。")
+            reportFailure(generated ? "无法读取内置客户端，请恢复完整应用。" : "无法读取所选安装包，请重新选择。")
+            if generated { NSApp.terminate(nil) }
             return
         }
         if let shell = Bootstrap.shell(in: runtime.bundle) {
@@ -297,8 +359,12 @@ final class Launcher: NSObject, NSApplicationDelegate {
             guard alert.runModal() == .alertFirstButtonReturn else { return }
             stopWatcher()
         }
-        setBusy(true)
         let standalone = WineEngine.portableEngine(for: runtime.bundle.bundleIdentifier) != nil
+        if standalone {
+            configureLauncherWindow()
+            progressStatus("正在验证运行环境", nil)
+        }
+        setBusy(true)
         iconError = nil
         // The standalone payload is a tar archive. Only the extracted EXE has an icon.
         if !standalone {
@@ -355,6 +421,7 @@ final class Launcher: NSObject, NSApplicationDelegate {
                 cancelWork = nil
                 cancelInstall.isHidden = true
                 select.isHidden = false
+                if generated { window.orderOut(nil) }
             }
             do {
                 let result = try await work.value
@@ -363,6 +430,10 @@ final class Launcher: NSObject, NSApplicationDelegate {
             } catch {
                 if work.isCancelled && (error is CancellationError || (error as? URLError)?.code == .cancelled) {
                     finish("已取消安装。可重新选择安装包。")
+                } else if generated {
+                    window.orderOut(nil)
+                    reportFailure(error.localizedDescription)
+                    NSApp.terminate(nil)
                 } else { finish(error.localizedDescription) }
             }
         }
@@ -429,17 +500,17 @@ final class Launcher: NSObject, NSApplicationDelegate {
                 if !self.busy && !self.quitting {
                     if self.clientQuitRequested {
                         NSApp.terminate(nil)
-                    } else if finished.terminationStatus == 0 {
-                        self.finish("客户端已退出。")
+                    } else if let crash = ClientCrash(reason: finished.terminationReason, status: finished.terminationStatus) {
+                        self.reportCrash(crash, runtime: runtime, client: client)
                     } else {
-                        self.reportFailure("客户端已退出（退出码 \(finished.terminationStatus)）。")
+                        self.finish("客户端已退出。")
                     }
                 }
             }
         }
         var compatibilityNotices: [String] = []
-        do { try runtime.prepareNetworkRetries(for: client) }
-        catch { compatibilityNotices.append("企业配置重试准备失败：\(error.localizedDescription)") }
+        do { try runtime.prepareClientNetwork(for: client) }
+        catch { compatibilityNotices.append("网络兼容设置失败：\(error.localizedDescription)") }
         do {
             if let notice = try runtime.prepareBrowserGraphics(for: client) {
                 compatibilityNotices.append(notice)
@@ -452,8 +523,9 @@ final class Launcher: NSObject, NSApplicationDelegate {
         Task {
             do {
                 for try await line in events.bytes.lines {
-                    guard watcher === monitor, !quitting else { break }
+                    guard watcher === monitor else { break }
                     if line == "quit" {
+                        if quitting { continue }
                         NSLog("客户端确认结束会话。")
                         clientQuitRequested = true
                         // The native process exit may have been delivered first.
@@ -473,7 +545,7 @@ final class Launcher: NSObject, NSApplicationDelegate {
                     }
                     guard let app = NSRunningApplication(processIdentifier: task.processIdentifier) else { continue }
                     hiddenWindow = (pid, handle)
-                    requestHide(app, task: task)
+                    if !quitting { requestHide(app, task: task) }
                 }
             } catch {
                 if watcher === monitor && task.isRunning {
@@ -486,6 +558,19 @@ final class Launcher: NSObject, NSApplicationDelegate {
         } else {
             finish(started)
             if !generated && iconError == nil && compatibilityNotices.isEmpty { window.orderOut(nil) }
+        }
+    }
+
+    private func reportCrash(_ crash: ClientCrash, runtime: Runtime, client: URL) {
+        finish("客户端已退出（\(crash.reason)）。")
+        guard generated else { showWindow(); return }
+        do {
+            if let url = try crash.prompt(runtime: runtime, client: client, message: status.stringValue),
+               !NSWorkspace.shared.open(url) {
+                throw LauncherFailure("无法打开默认浏览器，请检查浏览器设置后再试。")
+            }
+        } catch {
+            reportFailure("无法打开 GitHub 反馈页。\n\(error.localizedDescription)")
         }
     }
 
@@ -572,12 +657,22 @@ final class Launcher: NSObject, NSApplicationDelegate {
         guard let runtime, process != nil || watcher != nil || shutdownIncomplete else { return .terminateNow }
         quitting = true
         shutdownIncomplete = true
-        stopWatcher()
+        if runtime.engine != .wine17 { stopWatcher() }
         setBusy(true)
         progressStatus("正在退出客户端", nil)
+        requestShutdown(runtime, sender: sender)
+        return .terminateLater
+    }
+
+    private func requestShutdown(_ runtime: Runtime, sender: NSApplication) {
         let clientProcess = process
+        let monitor = watcher
+        let client = self.client
         Task.detached(priority: .userInitiated) { [weak self] in
-            let result = Result { try runtime.shutdown(clientProcess: clientProcess) }
+            let result = Result {
+                if let client, clientProcess?.isRunning == true { try Bridge.prepareQuit(runtime, client: client) }
+                try runtime.shutdown(clientProcess: clientProcess, watcher: monitor)
+            }
             // AppKit waits for terminateLater in modal-panel mode.
             RunLoop.main.perform(inModes: [.common, .modalPanel]) {
                 MainActor.assumeIsolated {
@@ -586,6 +681,14 @@ final class Launcher: NSObject, NSApplicationDelegate {
                     case .success:
                         self.shutdownIncomplete = false
                         sender.reply(toApplicationShouldTerminate: true)
+                    case .failure(let error as SessionEndRejected) where self.generated:
+                        if error.confirmRetry() {
+                            self.requestShutdown(runtime, sender: sender)
+                            return
+                        }
+                        self.quitting = false
+                        self.finish(error.localizedDescription)
+                        sender.reply(toApplicationShouldTerminate: false)
                     case .failure(let error):
                         self.quitting = false
                         self.reportFailure(error.localizedDescription)
@@ -594,7 +697,6 @@ final class Launcher: NSObject, NSApplicationDelegate {
                 }
             }
         }
-        return .terminateLater
     }
 
     private func reporter() -> StatusReport {

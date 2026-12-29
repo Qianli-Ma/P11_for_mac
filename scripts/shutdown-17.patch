@@ -1,0 +1,42 @@
+--- shutdown.c
++++ shutdown.c
+@@ -261,9 +261,13 @@
+     /* don't kill the desktop process */
+     if (win[0].pid == desktop_pid) return 1;
+
+-    process_handle = OpenProcess( SYNCHRONIZE, FALSE, win[0].pid );
++    WCHAR image[1024];
++    DWORD length = ARRAYSIZE(image);
++    const WCHAR *name;
++
++    process_handle = OpenProcess( SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION, FALSE, win[0].pid );
+     if (!process_handle)
+-        return 1;
++        return GetLastError() == ERROR_INVALID_PARAMETER;
+
+     end_session = send_messages_with_timeout_dialog( win, count, process_handle,
+                                                      WM_QUERYENDSESSION, 0, 0 );
+@@ -284,6 +288,23 @@
+     {
+         CloseHandle( process_handle );
+         return 1;
++    }
++
++    /* The client replies to WM_ENDSESSION before it finishes shutting down.
++     * Never force a successful exit code on a client that is still running. */
++    if (!QueryFullProcessImageNameW( process_handle, 0, image, &length ))
++    {
++        ret = WaitForSingleObject( process_handle, 0 );
++        CloseHandle( process_handle );
++        return ret == WAIT_OBJECT_0;
++    }
++    name = wcsrchr( image, L'\\' );
++    if (name && !wcsicmp( name + 1, L"penglab.exe" ))
++    {
++        ret = WaitForSingleObject( process_handle, 10000 );
++        WINE_TRACE( "client wait %04lx result %lu\n", win[0].pid, ret );
++        CloseHandle( process_handle );
++        return ret == WAIT_OBJECT_0;
+     }
+
+     /* Check whether the app quit on its own */

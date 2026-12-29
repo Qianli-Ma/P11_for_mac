@@ -16,4 +16,25 @@ done
 ln -s wine.app/Contents/MacOS/wine "$layout/lib/wine/aarch64-unix/wine"
 /usr/bin/codesign --verify --deep --strict "$layout/lib/wine/aarch64-unix/wine.app"
 /usr/bin/codesign --verify --strict "$layout/lib/wine/aarch64-unix/ntdll.so"
-/bin/sh "$(dirname "$0")/install-client-menu" "$engine" "$2"
+source=$(dirname "$0")
+/bin/sh "$source/install-client-menu" "$engine" "$2"
+if [ "$(/usr/bin/plutil -extract WineVersion raw "$resources/Settings.plist")" = 17.0 ]; then
+    /usr/bin/codesign --verify --strict "$source/../Helpers/Wine4K"
+    mkdir -p "$2/Contents/Helpers"
+    install -m755 "$source/../Helpers/Wine4K" "$2/Contents/Helpers/"
+    cp "$source/P11EndSession.exe" "$resources/"
+    /usr/bin/codesign --verify --strict "$source/dnsapi.so"
+    install -m755 "$source/dnsapi.so" "$layout/lib/wine/aarch64-unix/"
+    cp "$engine/Contents/lib/wine/aarch64-windows/dnsapi.dll" "$layout/lib/wine/aarch64-windows/"
+    camera="$source/camera-17"
+    for module in avicap32.so qcap.so P11Camera; do
+        /usr/bin/codesign --verify --strict "$camera/aarch64-unix/$module"
+        install -m755 "$camera/aarch64-unix/$module" "$layout/lib/wine/aarch64-unix/"
+    done
+    # The patched PE filter notifies its native counterpart on Pause and Stop.
+    for arch in aarch64-windows i386-windows; do
+        cp "$engine/Contents/lib/wine/$arch/avicap32.dll" "$camera/$arch/qcap.dll" "$layout/lib/wine/$arch/"
+    done
+    cp "$camera/COPYING.LIB" "$layout/"
+    /usr/bin/plutil -replace NSCameraUsageDescription -string "鹏实 e 在视频通话或预览时使用 Mac 内置摄像头，停止视频后释放。" "$2/Contents/Info.plist"
+fi

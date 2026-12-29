@@ -2,10 +2,15 @@ import CryptoKit
 import Foundation
 
 extension Runtime {
-    func prepareNetworkRetries(for client: URL) throws {
+    func prepareClientNetwork(for client: URL) throws {
         guard bundle.bundleIdentifier?.hasPrefix(AppBinding.identifierPrefix) == true,
-              client.lastPathComponent.lowercased() == "penglab.exe",
-              try fileDigest(client).hash == "145af9bdb066231f5ff7204fe12a1732ba64833df1fe6cb67f4205c0a55f3e55" else { return }
+              client.lastPathComponent.lowercased() == "penglab.exe" else { return }
+        let hash = try fileDigest(client).hash
+        if engine == .wine17, hash == "a6d754d2dafd486d0f03212e43c55b515e46b695b9619a18442a038a95f16792" {
+            try Bridge.prepareConnectionSettings(self, client: client)
+            return
+        }
+        guard hash == "145af9bdb066231f5ff7204fe12a1732ba64833df1fe6cb67f4205c0a55f3e55" else { return }
         let core = client.deletingLastPathComponent().appendingPathComponent("3.5.0.4411/WeComCore.dll")
         try NetworkCompatibility.prepare(core: core, root: root)
     }

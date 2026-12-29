@@ -1,143 +1,135 @@
 # P11 Packager
 
-P11 Packager 在 Mac 上生成或更新 `鹏实 e.app`。应用通过 Wine 运行 Windows 版鹏实 e，日常使用时直接从 Finder 打开即可。
+P11 Packager 借助 Wine 在 Mac 上运行 Windows 版鹏实 e。只需在本机打包一次，以后直接从 Finder 打开 `鹏实 e.app` 即可。
 
-**[下载最新版 P11 Packager（DMG）](https://github.com/Qianli-Ma/P11_for_mac/releases/latest/download/P11-Packager-macOS-arm64.dmg)** · [备用 ZIP](https://github.com/Qianli-Ma/P11_for_mac/releases/latest/download/P11-Packager-macOS-arm64.zip) · [首次使用](#首次使用) · [更新已有应用](#如何更新) · [常见问题](#常见问题) · [所有版本](https://github.com/Qianli-Ma/P11_for_mac/releases)
+**[下载最新版 P11 Packager（DMG）](https://github.com/Qianli-Ma/P11_for_mac/releases/latest/download/P11-Packager-macOS-arm64.dmg)** · [首次使用](#首次使用) · [更新已有应用](#原位更新已有应用) · [常见问题](#常见问题) · [所有版本](https://github.com/Qianli-Ma/P11_for_mac/releases)
 
-**DMG 和 ZIP 都只包含打包工具。** 自行打包需另备鹏实 e 官方 Windows 安装包（`.exe`）。
+**[1.2.5 更新日志](docs/releases/1.2.5.md)** · macOS 27 起可导出 Wine 17 客户端。已有应用点「更新 APP」会保留原 Wine 和资料。要切换 Wine，请用官方 EXE 在其他文件夹重新导出并登录。
 
 ## 首次使用
 
-支持 **Apple 芯片 Mac**，最低系统要求为 macOS 15.0。Wine 11 需要 macOS 26.4 或更高版本。
+- **系统要求**　搭载 Apple 芯片的 Mac，运行 macOS 15.0 或更高版本。
+- **另需准备**　鹏实 e 官方 Windows 安装包（`.exe`）。下载的 DMG 仅包含打包工具。
 
-**独立安装版**已包含 Windows 客户端和 Wine。直接打开 `鹏实 e.app`，等待初始化完成即可，无需导出。
-
-### 首次导出
-
-1. 打开 DMG，将 `P11 Packager.app` 拖到「Applications」，再从「应用程序」打开。如果直接从磁盘映像或解压目录启动，可选择「安装并打开」。已有同名应用时不会覆盖。
-2. 在 **「目标 APP」** 下确认保存位置。首次默认为「应用程序」，可点「选择文件夹…」更改。
+1. 打开 DMG，将 `P11 Packager.app` 拖到「Applications」，然后从「应用程序」打开。若直接从磁盘映像或解压目录启动，请选择「安装并打开」。已有同名应用时不会覆盖。
+2. 在 **「目标 APP」** 下确认保存位置。默认是「应用程序」，也可以点「选择文件夹…」改到其他可写位置。
 3. 将 `.exe` 拖到 **「Windows 安装包」** 区域，或点「选择 EXE…」选取文件。
-4. 保留默认的 Wine 版本，点 **「导出 APP」**。首次使用该版本时，工具会下载约 1.4 GB 的运行环境。如果弹出 Windows 安装窗口，请按提示完成安装。
+4. 保留默认的 Wine 版本，点 **「导出 APP」**。首次使用时会自动下载所选运行环境。Wine 17.0 约 1.63 GB，Wine 11.0 和 Wine 10.0 各约 1.40 GB。若弹出 Windows 安装窗口，请按提示完成安装。
 
-如果导出后没有自动打开 `鹏实 e.app`，点「在 Finder 中显示」，再双击应用。
+导出成功后，工具会自动打开 `鹏实 e.app`。如果没有自动打开，点「在 Finder 中显示」，再双击应用。
 
 > [!IMPORTANT]
-> **请勿移动或重命名自行打包的 `鹏实 e.app`。** 启动时会检查应用路径和资料目录。若已移动或改名，请放回原处并恢复原名。
+> **请勿移动或重命名在本机导出的 `鹏实 e.app`。** 启动时会检查应用路径和资料目录。若已移动或改名，请把应用放回原处并恢复原名。
 
 ## 如何更新
 
-**升级 P11 Packager 不会自动更新已导出的 `鹏实 e.app`。** 更新 Mac 启动器时，原有资料、图标、打包方式、Wine 版本和 Windows 客户端版本都会保留。
-
-| 想更新什么 | 操作 |
+| 想更新什么 | 在哪里操作 |
 | --- | --- |
-| 自行打包版（旧称「本机导出版」） | 退出鹏实 e，用 P11 Packager [手动更新](#原位更新已有应用)。 |
-| 独立安装版（旧称「内置 Wine 独立版」） | 根据[应用签名](#独立安装版更新)确认能否自动更新。 |
 | P11 Packager 打包工具 | 启动时自动检查，也可点「检查更新」。有新版本时，点「安装并重新启动」。 |
+| 自行打包版 | 退出鹏实 e，在 P11 Packager 中点「更新 APP」。 |
+| 独立安装版 | Developer ID 签名版从构建 17 起每次启动自动检查。旧构建和临时签名版见[独立安装版更新](#独立安装版更新)。 |
 | 鹏实 e Windows 客户端 | 在鹏实 e 中打开「设置 → 关于 → 检查更新」。 |
 
-### 在哪里看版本号？
+### 原位更新已有应用
 
-在左上角选择 **「鹏实 e → 关于鹏实 e Mac」**，旧版可从右上角的「鹏实 e」菜单进入。
+**P11 Packager 里的「检查更新」只升级打包工具本身。** 要让已导出的 `鹏实 e.app` 使用新版启动器，还需点「更新 APP」。无需重新选择 `.exe`，也不用重新导出。
 
-- **窗口顶部的版本号**（如 1.2.4）对应 Mac 启动器。更新 `鹏实 e.app` 后看这一项。
-- **「Windows 客户端」** 显示鹏实 e 的 Windows 版本（如 3.5.0.4411）。
-- **「打包工具」** 显示这份应用对应的 P11 Packager 版本。要检查本机的工具版本，请在 `P11 Packager.app` 中点「检查更新」。
+旧版 P11 也可以原位更新，前提是工具能唯一确定原资料目录。要直接更新到带新版菜单的独立安装版，请使用 **P11 Packager 1.2.4 或更高版本**。
+
+1. 从菜单栏选择 **「鹏实 e → 退出 鹏实 e」**。如果只关闭窗口，更新时可能会提示「资料正在使用」。
+2. 在 P11 Packager 的「目标 APP」下确认**应用所在的文件夹**。如果路径不对，点「选择文件夹…」更改。例如，应用位于 `/Applications/鹏实 e.app` 时，就选「应用程序」。
+3. 确认提示中显示的更新方式和 Wine 版本，点 **「更新 APP」**。
+
+更新后，工具会尝试自动打开原位置的应用。**原有资料、图标、Wine 版本和 Windows 客户端版本都会保留。**
 
 <a id="独立版更新"></a>
 
 ### 独立安装版更新
 
-在「关于鹏实 e Mac」中查看「打包方式」和「应用签名」。若找不到「关于」选项，可直接[手动更新](#原位更新已有应用)。
+> 1.2.5 发布的是打包工具。下述独立安装版新功能随对应的启动器生效。已发布的 Wine 10 和 11 签名小包仍为 1.2.4，升级工具不会改变它们。
 
-| 应用签名 | Mac 启动器版本 | 更新方式 |
-| --- | --- | --- |
-| Developer ID | 1.2.3 及以上 | 启动时自动检查，有更新时自动安装并重启。 |
-| Developer ID | 1.2.2 | 退出后重新打开。若仍是 1.2.2，请[手动更新一次](#原位更新已有应用)，之后即可自动更新。 |
-| 本机临时签名 | 所有版本 | 每次都需[手动更新](#原位更新已有应用)，更新后仍使用本机临时签名。 |
+从屏幕左上角选择 **「鹏实 e → 关于鹏实 e Mac」**，可以查看构建号、Windows 客户端版本、打包工具、Wine 版本和应用签名。旧版可从屏幕右上角的「鹏实 e」菜单进入。
 
-> [!NOTE]
-> **从 1.2.2 自动升级到 1.2.4 时，鹏实 e 可能会重启两次。** 中途会先安装 1.2.3，请等到登录窗口出现。若停在 1.2.3，先退出再打开。仍未升级时，请[手动更新](#原位更新已有应用)。
+「打包方式」一栏显示「独立安装版」或「自行打包版」。前者已包含 Windows 客户端和 Wine，后者由你用 P11 Packager 和官方 EXE 导出。
 
-[GitHub 上的独立安装版更新包](https://github.com/Qianli-Ma/P11_for_mac/releases/tag/p11-standalone)仅供已有应用更新，无法单独安装，无需手动下载或解压。
+**从构建 17 或 18 自动升级时，应用会重启两次。** 第一次安装构建 19，更新小包的读取方式。第二次安装构建 20（1.2.4），加入菜单组件。请等登录窗口出现。若停在构建 19，可退出后重新打开，或使用 P11 Packager 1.2.4 直接更新。无需手动解压更新包。
 
-### 原位更新已有应用
+- **Developer ID 签名版（1.2.5 起）** 每次启动会在运行 Wine 前检查 [GitHub 独立安装版更新](https://github.com/Qianli-Ma/P11_for_mac/releases/tag/p11-standalone)。发现新版本时先显示更新日志、Wine 版本和下载大小。点「稍后提醒」或在下载时取消，可继续使用原版。下次启动会重新检查。
+- 点「安装并重新启动」后，应用会下载与当前 Wine 匹配的更新小包，核对更新签名和重组后的 Developer ID 签名，再原位替换并重启。无需重新下载 Wine 或 EXE。检查、下载或验签失败会保留当前版本。
+- **「以后自动安装更新」默认不勾选**。可在更新弹窗中选择，也可在「关于鹏实 e Mac」中开启或关闭。每个 Wine 版本的设置分别保存。更新后首次启动显示本版日志。点「关于」中的「更新日志」可离线查看本版和历史版本，点「检查更新」可随时手动检查。
+- **Developer ID 签名版（构建 17 至 20）** 仍按旧版规则自动替换并重启。升级到 1.2.5 的这一次由旧启动器执行，后续更新才会在安装前询问。
+- **Developer ID 签名版（构建 15、16）** 先打开一次完成初始化，正常退出。按上面的步骤用 P11 Packager 1.2.4 或更高版本点一次「更新 APP」。确认提示中写有「从 GitHub 获取签名更新包」后再更新。完成后即可在启动时自动更新。
+- **本机临时签名版** 仍用「更新 APP」在本机更新，保留原 Wine 和资料，使用本机临时签名。它不会自动安装 Developer ID 签名小包。
 
-要直接升级到带新版菜单的启动器，请使用 **P11 Packager 1.2.4 或更高版本**，无需重新选择 `.exe`。更新前请备份[客户端资料](#客户端资料在哪里)，并确认应用所在文件夹可写。
-
-1. 从菜单栏选择 **「鹏实 e → 退出 鹏实 e」**。只关闭窗口时，资料可能仍在使用。
-2. 打开 P11 Packager，在「目标 APP」下核对**应用所在的文件夹**。如需更改，点「选择文件夹…」。例如，`/Applications/鹏实 e.app` 对应「应用程序」。
-3. 核对 Wine 版本和更新提示。Developer ID 签名的独立安装版应显示「从 GitHub 获取签名更新包」，自行打包版和临时签名版应显示「使用本机临时签名」。
-4. 点 **「更新 APP」**。安装成功后，工具会尝试重新打开应用。
+更新需要应用所在目录可写，请保留资料备份。Apple 公证仅覆盖正式发布的 P11 Packager。独立安装版的构建 19 和 20 使用 Developer ID 签名，未提交 Apple 公证。
 
 ## 常见问题
 
-<details>
-<summary>「导出 APP」或「更新 APP」是灰色的，怎么办？</summary>
+### Wine 17 怎么用摄像头？
+
+1.2.5在导出或本机更新 Wine 17 客户端时会装入摄像头组件。打开聊天和语音通话无需启动相机。首次打开视频预览或通话时，请在 macOS 提示中允许鹏实 e 访问相机。若之前拒绝过，可在「系统设置 → 隐私与安全性 → 相机」中更改。
+
+视频采集请求会启动应用自带的 P11Camera 助手，暂停或挂断时释放摄像头。无需单独打开 P11 Camera Probe，也没有 30 秒的测试时限。目前仅支持内置相机和 DirectShow，输出为 640 × 480，宽画面会居中裁剪。此改动未包含在已有的独立安装版签名更新包中，Wine 10、11 保持原样。
+
+### 为什么登录后聊天窗口会卡约一分钟？
+
+本机名解析和登录后的网络连接都可能耗时。Wine 17 初始化时优先从系统网卡读取本机地址。对匹配的 3.4.0.2803 自行打包版，工具会在 Wine 内减少默认的自动代理探测。若系统已开启自动代理发现或配置，或 Wine 内已有代理设置，则保留原配置。此操作不改变 macOS 网络设置，网络超时仍可能延迟登录。
+
+### 退出时提示「鹏实 e 尚未退出」怎么办？
+
+在 Wine 17 自行打包版里，只有聊天主窗打开时，选「退出鹏实 e」会先收起主窗，再结束会话。请等待 Dock 中的运行指示消失，无需重复点击。
+
+如果弹出「鹏实 e 尚未退出」，说明 Wine 17 没有完成退出请求。若还有文档或确认窗口，先选「取消退出」，处理完再退出。若主窗口已经收起并且没有待处理的内容，可点「重试退出」。请等 Dock 中的运行指示消失再更新应用。
+
+### 客户端意外退出，怎么反馈？
+
+从 1.2.5 起，点提示框中的「在 GitHub 上反馈…」可打开[新建 Issue 页面](https://github.com/Qianli-Ma/P11_for_mac/issues/new)。浏览器会将退出码或终止信号、打包方式以及客户端、Packager、Wine 和 macOS 版本带到 GitHub。不会附带日志、路径或聊天内容。请补充出错前的操作，检查内容后再提交。提交的 Issue 将公开。点「好」只关闭提示框。
+
+如果只是窗口卡住、客户端仍在运行，可以直接使用上面的链接反馈。
+
+### 「导出 APP」或「更新 APP」是灰色的，怎么办？
 
 | 「目标 APP」下的提示 | 处理方法 |
 | --- | --- |
-| 选择安装包 | 首次导出时选择 `.exe`。要更新已有应用，请确认所选文件夹里有 `鹏实 e.app`。 |
-| 「此处已有 APP」或「从 GitHub 获取签名更新包」 | 该文件夹已有可更新的应用。退出鹏实 e 后点「更新 APP」。如需另装一份，请换一个文件夹导出。 |
-| 已有同名项目 | 工具无法识别该项目。请保留原文件，另选文件夹导出。 |
-| 无法确认资料归属 | 恢复原名和上次启动时的位置。旧版 P11 只有在工具能唯一确定原资料目录时才可更新。 |
-| 缺少原有客户端或 Windows 资料 | 若独立安装版从未启动，请先打开一次，完成初始化后正常退出并重试。若资料已丢失，请从备份恢复。 |
-| 找不到资料目录 | 从备份恢复原目录。重新导出会创建新目录，无法找回旧资料。 |
+| 选择安装包 | 首次导出时，请选择 `.exe`。如果想更新已有应用，请检查所选文件夹里是否有 `鹏实 e.app`。 |
+| 独立安装版将从 GitHub 获取签名更新包 | 确认已退出客户端后，点「更新 APP」。已是最新构建时不会重复安装。 |
+| 此处已有 APP | 可以直接点「更新 APP」。如果想另装一份，请换一个文件夹导出。 |
+| 已有同名项目 | 工具无法更新这个同名项目。如需另装一份，请换一个文件夹导出。 |
+| 无法确认资料归属 | 将应用放回上次成功启动时的位置，恢复原名后重试。 |
+| 找不到资料目录 | 请从备份恢复原目录。重新导出会创建独立的资料目录，无法找回旧资料。 |
 
-</details>
+### 需要自己安装 Wine 吗？
 
-<details>
-<summary>独立安装版为什么没有自动更新？</summary>
-
-先查看[应用签名](#独立安装版更新)。本机临时签名版需要手动更新。对于 Developer ID 签名版，请确认应用所在目录可写，并查看「关于鹏实 e Mac」中的更新提示。部分早期版本不显示检查结果。
-
-- 检查、下载或验签失败时，应用会继续运行原版本。退出后重新打开即可重试，也可用 P11 Packager [手动更新](#原位更新已有应用)。
-- 如果 P11 Packager 提示「独立安装版暂无可用的签名更新」，说明当前应用已是该 Wine 版本可用的最新签名版。工具不会重复安装或重启应用。
-
-</details>
-
-<details>
-<summary>独立安装版更新时会下载哪些文件？是否经过 Apple 公证？</summary>
-
-Developer ID 签名的独立安装版在启动 Wine 前检查更新。应用只下载与内置 Wine 匹配的更新包和签名，验证更新包及重组后的完整应用，再原位替换并重启。无需重新下载 Wine 或 Windows 安装包。
-
-正式发布的 P11 Packager 已通过 Apple 公证。通过签名更新包升级的独立安装版（1.2.3 和 1.2.4）保留 Developer ID 签名，未提交 Apple 公证。
-
-</details>
-
-<details>
-<summary>需要自己安装 Wine 吗？如何选择版本？</summary>
-
-无需单独安装 Wine。独立安装版已包含 Wine。自行打包时，工具会自动下载 MetalSharp Wine，校验文件大小、SHA-256 和代码签名，之后复用本机缓存。
+不需要。工具会根据 macOS 版本选择 MetalSharp Wine，下载时校验文件大小、SHA-256 和代码签名。之后会复用本机缓存。
 
 - **macOS 15.0 至 26.3** 使用 Wine 10.0。
-- **macOS 26.4 及以上** 默认使用 Wine 11.0，也可手动选择 Wine 10.0。
+- **macOS 26.4 至 26.x** 默认使用 Wine 11.0，可选 Wine 10.0。
+- **macOS 27.0 及以上** 默认使用 [MetalSharp Wine 17.0](https://github.com/metalsharp/MetalSharp-Wine/releases/tag/v17.0)，也可选 Wine 11.0 或 10.0。
 
-如果在 Parallels 中初始化 Wine 11.0 失败，可改用 Wine 10.0 重新导出。切换文件夹会重置默认选项，请先选好文件夹，再选 Wine 版本。更新已有应用时会沿用原版本。
+上述版本范围是 P11 Packager 的导出策略。在 Parallels 中遇到初始化失败时，可先选好导出文件夹，再选择 Wine 10.0。更换文件夹会恢复默认选项。
 
-</details>
+**已有 Wine 10 或 11 应用** 可以继续原位更新。若需保留历史资料，请继续使用原应用。新导出的应用不会自动迁移旧资料。
 
 ### 客户端资料在哪里？
 
-在 Finder 中按 `Shift + Command + G`，输入 `~/Library/Application Support/`，再打开对应文件夹。
+在 Finder 中按 `Shift + Command + G`，输入对应的目录路径。
 
-| 应用 | 默认资料目录 |
-| --- | --- |
-| 自行打包版 | `P11 Generator/Clients/`。请同时保留运行环境缓存 `P11 Generator/Wine/`。 |
-| 从旧版 P11 原位更新的应用 | 沿用原目录，通常是 `P11/`。 |
-| 独立安装版 · Wine 10 | `org.p11.client.portable.wine10/` |
-| 独立安装版 · Wine 11 | `org.p11.client.portable.wine11/` |
+- **自行打包版**　默认使用 `~/Library/Application Support/P11 Generator/`。其中 `Clients/` 保存客户端资料，`Wine/` 保存运行环境缓存。请保留这两个目录。
+- **从旧版 P11 原位更新的应用**　沿用旧版的资料目录，通常是 `~/Library/Application Support/P11/`。
+- **独立安装版**　已发布的 Wine 10 和 11 版本分别使用 `~/Library/Application Support/org.p11.client.portable.wine10` 和 `~/Library/Application Support/org.p11.client.portable.wine11`。
 
 ## 版本与兼容性
 
 <details>
-<summary>更新日志（1.1.3 至 1.2.4）</summary>
+<summary>更新日志（1.1.3 至 1.2.5）</summary>
 
 | 版本 | 主要变化 |
 | --- | --- |
-| [1.2.4](https://github.com/Qianli-Ma/P11_for_mac/releases/tag/v1.2.4) | Wine 10 和 11 均支持左上角的「鹏实 e」菜单和包含菜单组件的签名更新包。修复首次启动时登录窗口和二维码过小的问题，缩短独立安装版首次启动时间，改善后台闲置后的退出响应。 |
-| [1.2.3](https://github.com/Qianli-Ma/P11_for_mac/releases/tag/v1.2.3) | 支持原位更新内置 Wine 10 或 11 的独立安装版。Developer ID 签名版从 GitHub 下载匹配的更新包，保留签名和资料。恢复「关于鹏实 e Mac」窗口。 |
-| [1.2.2](https://github.com/Qianli-Ma/P11_for_mac/releases/tag/v1.2.2) | P11 Packager 启动时自动检查工具更新。更换导出文件夹时按系统版本重新选择 Wine。 |
-| [1.2.1](https://github.com/Qianli-Ma/P11_for_mac/releases/tag/v1.2.1) | 支持 macOS 15 和两种 Wine 版本。客户端通过 Windows Shell 打开已下载的聊天附件时，可使用 macOS 默认应用。 |
+| [1.2.5](docs/releases/1.2.5.md) | macOS 27 起默认导出 Wine 17。改善启动、退出和聊天链接显示，支持按需使用内置摄像头。引入原生初始化进度和可选的崩溃反馈草稿。保留 Wine 10、11 和原位更新。 |
+| [1.2.4](https://github.com/Qianli-Ma/P11_for_mac/releases/tag/v1.2.4) | Wine 10 和 11 的左上角菜单均显示「鹏实 e」，「关于」中可查看打包方式。修复首次启动时登录窗和二维码过小的问题，加快独立安装版首次启动，改善后台闲置后的退出响应。支持含菜单组件的签名更新包。 |
+| [1.2.3](https://github.com/Qianli-Ma/P11_for_mac/releases/tag/v1.2.3) | 支持 Wine 10 和 11 独立安装版原位更新。签名版从 GitHub 下载匹配的小包，保留 Developer ID 签名和资料。恢复「关于鹏实 e Mac」窗口。 |
+| [1.2.2](https://github.com/Qianli-Ma/P11_for_mac/releases/tag/v1.2.2) | 启动时自动检查更新，更换导出文件夹时按系统版本重新选择 Wine。 |
+| [1.2.1](https://github.com/Qianli-Ma/P11_for_mac/releases/tag/v1.2.1) | 支持 macOS 15 和两种 Wine 版本，聊天中的附件用 macOS 默认应用打开。 |
 | 1.2.0 | 支持 Developer ID 签名、公证、发行包验签和更新后自动重启。 |
 | 1.1.7 | 验证 3.4.0.2803 的导出、原位更新和缓存复用。 |
 | 1.1.6 | 修复退出后 Dock 图标和 Wine 进程残留的问题。 |
@@ -150,12 +142,16 @@ Developer ID 签名的独立安装版在启动 Wine 前检查更新。应用只�
 <details>
 <summary>已测试的 Windows 客户端版本与已知限制</summary>
 
-**Mac mini（Apple M6，macOS 27.2.1）** 上的早期测试覆盖以下两个 Windows 客户端版本。
+Wine 17 测试版在 macOS 27.4、鹏实 e 3.4.0.2803 x64 上验证了聊天、内置网页、附件通过文本编辑和预览打开、双向语音和视频。启动与退出修正后，连续十轮均进入聊天主窗并正常退出，主窗出现用时 16–20 秒。过往数据库线程的偶发退出码 5 尚未确认根因。多人会议未验证。
+
+先前在 Parallels macOS 15.1 上验证了 Wine 10 导出和登录窗口显示，在 macOS 27.4 验证了 Wine 11 应用原位更新后保留原资料路径。
+
+以下是早期版本在 Mac mini（Apple M6，macOS 27.2.1）上的实测记录，尚未覆盖所有系统与客户端组合。
 
 - **3.4.0.2803 x64** 已验证导出、原位更新和从 Finder 启动。一次测试在服务器设置阶段失败。另一次使用早期启动器登录后，客户端可自行更新到 3.5.0.4411 x64。
 - **3.5.0.4411 x64** 已验证启动、窗口恢复、退出及聊天与内置文档之间的切换。获取企业配置时可能需要多次重试，曾在第五次请求后显示登录二维码。
 
-在 **Parallels（macOS 15.1）** 中，独立安装版 1.2.2（Wine 10.0）通过了启动时检查更新、自动替换和重启测试。更新后签名有效，测试文档未变。以上测试尚未覆盖全部系统和客户端组合。
+独立安装版在 Parallels macOS 15.1 上验证了 Wine 10.0 构建 17 到 18 的启动检查、自动替换和重启，更新后签名有效、测试文档未变。Wine 11.0 需要 macOS 26.4 或更高版本。
 
 对于匹配的 3.4.0.2803 安装包，工具使用经校验的 7-Zip 提取客户端、会议和文档组件。其他安装包可能需要手动完成安装。若无法从安装包或客户端提取图标，工具会说明原因并使用通用图标。
 
@@ -164,60 +160,54 @@ Developer ID 签名的独立安装版在启动 Wine 前检查更新。应用只�
 ## 从源码构建
 
 <details>
-<summary>本地构建 P11 Packager</summary>
+<summary>构建依赖、打包命令与发行签名</summary>
 
-准备 Xcode 命令行工具、Homebrew 和 Python 3。本地构建无需发行私钥。编译 Wine 菜单组件需要 **macOS SDK 26.5 或更高版本**，可用 `xcrun --sdk macosx --show-sdk-version` 检查。生成的打包工具仍支持 macOS 15.0 及以上版本。
-
-在仓库根目录运行以下命令，完成打包并校验 DMG 和 ZIP。
+准备好含 macOS 26.5 或更高版本 SDK 的 Xcode 命令行工具、Homebrew 和 Python 3。编译 Wine 菜单组件需要新版 SDK，Packager 最低仍支持 macOS 15。在仓库根目录运行以下命令。
 
 ```sh
 brew install mingw-w64 bison gettext
 ./package.sh
+./Tests/Engines/check.sh
+./Tests/Camera/check.sh
+./Tests/Dialog/check-crash.sh
 (cd dist && shasum -a 256 -c P11-Packager-macOS-arm64.{dmg,zip}.sha256)
 ```
 
-构建产物在 `dist/` 下，包括 `P11 Packager.app`、`P11-Packager-macOS-arm64.dmg`、`P11-Packager-macOS-arm64.zip` 和对应的 `.sha256` 校验文件。工具自动更新仍使用 ZIP 和 `.zip.sig`。
+首次构建会下载并校验 Wine 10、11、17 的源码和 llvm-mingw。修改 [附件打开补丁](scripts/attachment-open.patch) 或 [应用菜单补丁](scripts/client-menu.patch) 后，请先运行 `./scripts/build-attachment-shell.sh` 重新编译三个版本的组件，再打包。
 
-首次构建会下载并校验两个版本的 Wine 源码和 llvm-mingw。修改[应用菜单补丁](scripts/client-menu.patch)后，构建脚本会根据文件时间重新编译。修改[附件打开补丁](scripts/attachment-open.patch)后，请先运行 `./scripts/build-attachment-shell.sh`，再运行 `./package.sh`。
+Wine 17 的[相机模块](Native/Camera/)与 [DirectShow 停止通知补丁](scripts/camera-17.patch)配套构建。传入 Wine 17、10、11 的三个 `MetalSharp-Wine.app` 路径运行 `Tests/Camera/check.sh` 可额外验证导出目录和签名。此检查不会打开摄像头。
 
-[Settings.plist](Resources/Settings.plist) 和 [Wine10.plist](Resources/Wine10.plist) 记录下载来源与校验值，[UpdatePublicKey.txt](Resources/UpdatePublicKey.txt) 保存发行公钥。
+构建产物位于 `dist/`，包括 `P11 Packager.app`、`P11-Packager-macOS-arm64.dmg`、`P11-Packager-macOS-arm64.zip` 和对应的 `.sha256` 校验文件。
 
-</details>
+- **本地构建** 无需发行私钥。
+- **工具自更新** 需要同一正式 Release 中的 ZIP 和同名 `.zip.sig` 签名文件。维护者可将发行私钥路径作为 `./package.sh` 的参数生成签名。自动发布步骤见 [发布工作流](.github/workflows/release.yml)。
+- **配置文件** [Settings.plist](Resources/Settings.plist)、[Wine10.plist](Resources/Wine10.plist) 和 [Wine11.plist](Resources/Wine11.plist) 分别记录 Wine 17、10 和 11 的下载来源与校验值，[UpdatePublicKey.txt](Resources/UpdatePublicKey.txt) 保存发行公钥。
 
-<details>
-<summary>维护者指南 · 发布打包工具和独立安装版更新包</summary>
-
-**P11 Packager 正式版**
-
-工具自更新需要同一正式 Release 中的 `P11-Packager-macOS-arm64.zip` 和 `P11-Packager-macOS-arm64.zip.sig`。本地生成签名时，将发行私钥路径作为 `./package.sh` 的参数。Developer ID 签名、Apple 公证和正式发布的完整步骤见[发布工作流](.github/workflows/release.yml)。
-
-**独立安装版更新包**
-
-1. 递增 [Info.plist](Resources/Info.plist) 中的 `CFBundleVersion`，运行 `./package.sh`。
-2. 分别为 Wine 10 和 Wine 11 准备对应的已签名原版应用和独立的空输出目录。Developer ID 须与原应用属于同一团队，发行私钥须与公钥匹配。
-3. 为每个 Wine 版本各运行一次[更新包脚本](scripts/build-standalone-update.sh)。
+**生成独立安装版签名小包**　递增 `Resources/Info.plist` 的构建号，运行 `./package.sh`。为每个 Wine 版本分别指定原版应用和空输出目录，使用同一团队的 Developer ID 和匹配的发行私钥。
 
 ```sh
-P11_SIGN_IDENTITY="$identity" scripts/build-standalone-update.sh \
-  "$old_app" "$output_dir" "$update_private_key"
+P11_SIGN_IDENTITY="$identity" scripts/build-standalone-update.sh "$old_app" "$output_dir" "$update_private_key"
 ```
 
-脚本生成重新签名的完整应用、更新 ZIP 和对应的 `.zip.sig`。更新 ZIP 仅包含启动器、重启助手、公钥、应用信息、签名清单和三个窗口驱动文件。完整 Wine 引擎和 Windows 安装资源留在本机。
+脚本生成重签的完整应用和一对更新附件。菜单版小包按版本命名，如 `P11-Menu-Wine10-b<构建号>.zip`、`P11-Menu-Wine11-b<构建号>.zip`，包含启动器、重启助手、公钥、应用信息、签名清单及三个窗口驱动文件。完整 Wine 引擎和 Windows 安装资源留在本机。
 
-**1.2.4 的过渡包与菜单版更新包**
+构建 18 及更早的独立安装版只解压五个文件。构建 19 过渡包使用 v1.2.3 的源码和五文件打包脚本，仅替换为 v1.2.4 的 `Sources/Updates/StandaloneUpdate.swift`，保留旧菜单。构建 20 使用八文件脚本。两种格式各自从同一份签名原件生成，不能共用同一 Wine 版本的构建号。
 
-在 Developer ID 签名的 1.2.2 独立安装版中，构建 15、16 需要手动更新一次。构建 17、18 支持自动更新，但只识别旧文件名，且只解压五个文件。过渡包先升级更新器，让它能识别包含八个文件的菜单版更新包。
+每次发布 Packager 时，在 `docs/releases/<版本号>.md` 中填写更新日志。GitHub Actions 会将它用作 GitHub Release 正文，供客户端检查更新时显示。
 
-| 版本与构建号 | 文件名示例（Wine 10） | 生成方式 |
-| --- | --- | --- |
-| 1.2.3 · 构建 19（过渡包） | `P11-Wine10-b19.zip` | 使用 v1.2.3 源码和原打包脚本，仅将 `Sources/Updates/StandaloneUpdate.swift` 替换为 v1.2.4 版本，保留旧菜单。 |
-| 1.2.4 · 构建 20（菜单版） | `P11-Menu-Wine10-b20.zip` | 使用 v1.2.4 的更新包脚本，加入菜单驱动。 |
+发布独立安装版更新时，同步维护 `Sources/Launcher/StandaloneNotes.swift` 中的离线历史，并在 `p11-standalone` 的说明中按构建号分段。标题后连续的项目列表用于安装前预览，后面的通用说明需用空行隔开。多个 Wine 版本共用构建号时只写一段，示例如下。
 
-Wine 11 的文件名将 `Wine10` 换为 `Wine11`。独立安装版更新器根据构建号（`CFBundleVersion`）判断是否有更新。同一 Wine 版本的两个包应分别从同一份已签名原件生成，构建号不能重复。
+```md
+## 1.2.5（构建 21）
 
-保留 [p11-standalone 预发布](https://github.com/Qianli-Ma/P11_for_mac/releases/tag/p11-standalone)中的旧附件。先上传所有 `.zip.sig`，再上传菜单版 ZIP，最后上传过渡包 ZIP。这样旧客户端在安装过渡包后就能继续获取菜单版。
+- 发现新版时，先显示更新日志和下载大小。
+- 默认由你确认安装，也可以选择以后自动安装。
+- 点「稍后提醒」可继续使用当前版本。
+- 可在「关于鹏实 e Mac」中查看更新日志和历史版本。
+- 客户端意外退出时，可从提示框打开 GitHub 反馈草稿。
+```
 
-上文 Parallels（macOS 15.1、Wine 10.0）的实测记录对应构建 17 到 18 的自动更新。
+在 `p11-standalone` 预发布中保留旧附件。先上传各包的 `.zip.sig`，再上传菜单版 ZIP，最后上传过渡版 ZIP。这样旧客户端收到过渡版时就能继续获取菜单版。
 
 </details>
 

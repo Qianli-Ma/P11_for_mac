@@ -12,29 +12,27 @@ extension Runtime {
             throw LauncherFailure("客户端主程序不在候选 Windows 环境内。")
         }
 
-        let version: String
-        let browserHash: String
+        let profile: BrowserCompatibility
         switch try fileDigest(entry).hash {
         case "a6d754d2dafd486d0f03212e43c55b515e46b695b9619a18442a038a95f16792":
-            version = "3.4.0.2803"
-            browserHash = "97513ba87f40bf671344bd26f24da24bff94c5a445dafa895de17a5b3d0567a3"
+            profile = .v34
         case "145af9bdb066231f5ff7204fe12a1732ba64833df1fe6cb67f4205c0a55f3e55":
-            version = "3.5.0.4411"
-            browserHash = BrowserCompatibility.original
+            profile = .v35
         default:
             return scope
         }
-        let runtime = entry.deletingLastPathComponent().appendingPathComponent("\(version)/runtime")
+        let runtime = entry.deletingLastPathComponent().appendingPathComponent("\(profile.version)/runtime")
         let browser = runtime.appendingPathComponent("WeChatAppEx.exe")
         guard browser.resolvingSymlinksInPath().path == browser.path else {
             throw LauncherFailure("已安装的浏览器路径指向其他位置。")
         }
-        if version == "3.5.0.4411", bundle.bundleIdentifier?.hasPrefix(AppBinding.identifierPrefix) == true {
-            try BrowserCompatibility.prepare(browser: browser, root: root, bundle: bundle)
+        if (profile.version == "3.5.0.4411" || engine == .wine17),
+           bundle.bundleIdentifier?.hasPrefix(AppBinding.identifierPrefix) == true {
+            try profile.prepare(browser: browser, root: root, bundle: bundle)
             return nil
         }
-        guard try fileDigest(browser).hash == browserHash else {
-            throw LauncherFailure("已安装的 \(version) 浏览器与验证样本不匹配。")
+        guard try fileDigest(browser).hash == profile.original else {
+            throw LauncherFailure("已安装的 \(profile.version) 浏览器与验证样本不匹配。")
         }
         let directory = runtime.appendingPathComponent(".metalsharp", isDirectory: true)
         guard directory.resolvingSymlinksInPath().path == directory.path else {

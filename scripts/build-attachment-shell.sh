@@ -28,6 +28,9 @@ build_shell() (
     cd "MetalSharp-Wine-$revision"
     patch -p0 < "$build/../scripts/attachment-open.patch"
     patch -p0 < "$build/../scripts/client-menu.patch"
+    if [[ $version == 17.0 ]]; then
+        patch -p0 < "$build/../scripts/camera-17.patch"
+    fi
     ./configure --enable-archs=arm64ec,aarch64,i386 --with-mingw=llvm-mingw \
         --without-x --without-wayland --without-freetype --without-gnutls --without-gstreamer \
         --without-ffmpeg --without-sdl --without-vulkan --without-opengl --without-cups \
@@ -45,6 +48,11 @@ PY
     make -j6 dlls/shell32/aarch64-windows/shell32.dll dlls/winemac.drv/winemac.so
     cp dlls/shell32/aarch64-windows/shell32.dll "$build/shell32-$version.dll"
     cp dlls/winemac.drv/winemac.so "$build/winemac-$version.so"
+    if [[ $version == 17.0 ]]; then
+        "$build/../scripts/build-wine17.sh"
+        "$build/../scripts/build-camera.sh"
+    fi
 )
 build_shell 10.0 54d502e0e87 f28bcaf47b1d6a9abcb535f264645c39c8dcc5b7ebe27625e8e03b5db9e907c5
 build_shell 11.0 4baf68bd767 c22660a97756f2da573d0e12491c737e32708c675197e0e437476c950a419c85
+build_shell 17.0 dd674e68b19fa02d8c8fdc4d0da47112602b225c aceb9893d5fe565e87b0c803bf614a865641f48105d8663840b1f7e12a672697

@@ -7,12 +7,31 @@ if [[ -n "${P11_SIGN_IDENTITY:-}" ]]; then
     signing+=(--options runtime --timestamp)
 fi
 mkdir -p build dist
-if [[ ! -f build/shell32-10.0.dll || ! -f build/shell32-11.0.dll ||
-      ! -f build/winemac-10.0.so || ! -f build/winemac-11.0.so ||
-      scripts/client-menu.patch -nt build/winemac-10.0.so ||
-      scripts/client-menu.patch -nt build/winemac-11.0.so ]]; then
+versions=(10.0 11.0 17.0)
+camera=build/camera-17
+for input in Native/Camera/* scripts/{build-camera.sh,camera-17.patch}; do
+    if [[ ! -f "$camera/aarch64-unix/avicap32.so" || ! -f "$camera/aarch64-unix/qcap.so" ||
+          ! -x "$camera/aarch64-unix/P11Camera" ||
+          ! -f "$camera/aarch64-windows/qcap.dll" || ! -f "$camera/i386-windows/qcap.dll" ||
+          "$input" -nt "$camera/aarch64-unix/qcap.so" ]]; then
+        scripts/build-attachment-shell.sh
+        break
+    fi
+done
+if [[ ! -f build/P11EndSession.exe || ! -f build/dnsapi.so ||
+      scripts/build-wine17.sh -nt build/P11EndSession.exe || scripts/build-wine17.sh -nt build/dnsapi.so ||
+      Native/ClientExit.c -nt build/P11EndSession.exe || scripts/shutdown-17.patch -nt build/P11EndSession.exe ||
+      scripts/libresolv-17.patch -nt build/dnsapi.so ]]; then
     scripts/build-attachment-shell.sh
 fi
+for version in "${versions[@]}"; do
+    if [[ ! -f build/shell32-$version.dll || ! -f build/winemac-$version.so ||
+          scripts/attachment-open.patch -nt build/shell32-$version.dll ||
+          scripts/client-menu.patch -nt build/winemac-$version.so ]]; then
+        scripts/build-attachment-shell.sh
+        break
+    fi
+done
 stage=$(mktemp -d "$PWD/build/stage.XXXXXX")
 trap 'rm -rf "$stage"' EXIT
 name=$(plutil -extract CFBundleName raw Resources/Info.plist)
@@ -32,6 +51,9 @@ swiftc=(xcrun swiftc -O -target arm64-apple-macos15.0 -module-cache-path "$PWD/b
     -o "$client/MacOS/P11"
 "${swiftc[@]}" Native/Picker/main.swift -o "$picker/Contents/MacOS/macpicker"
 "${swiftc[@]}" Sources/Updates/Release.swift Native/Relaunch/main.swift -o "$generator/Helpers/relaunch"
+# Only Wine 17 clients launch this helper. The 4 KB spawn API needs macOS 26.
+xcrun clang -arch arm64 -mmacosx-version-min=26.0 -Os -Wall -Wextra -Werror Native/Wine4K.c -o "$generator/Helpers/Wine4K"
+codesign "${signing[@]}" "$generator/Helpers/Wine4K"
 x86_64-w64-mingw32-gcc -Os -s -municode Native/Window.c -o "$res/Window.exe"
 x86_64-w64-mingw32-gcc -Os -s -shared Native/Picker/macfiledlg.{c,def} -o "$res/macfiledlg.dll" -lole32 -luser32 -luuid
 # GNU ld derives a DLL's preferred image base from the output name. Keep the
@@ -52,8 +74,15 @@ plutil -replace CFBundleDisplayName -string "鹏实 e" "$client/Info.plist"
 plutil -insert NSDockTilePlugIn -string P11Dock.docktileplugin "$client/Info.plist"
 cp Native/Picker/Info.plist "$picker/Contents"
 cp LICENSE Resources/Settings.plist "$res"
-cp Resources/Wine10.plist "$generator/Resources/"
-for version in 10.0 11.0; do
+cp Resources/{Wine10,Wine11}.plist "$generator/Resources/"
+cp build/{P11EndSession.exe,dnsapi.so} "$generator/Resources/"
+codesign "${signing[@]}" "$generator/Resources/dnsapi.so"
+cp -R "$camera" "$generator/Resources/"
+codesign "${signing[@]}" --entitlements Native/P11Camera.entitlements "$generator/Resources/camera-17/aarch64-unix/P11Camera"
+for module in avicap32 qcap; do
+    codesign "${signing[@]}" "$generator/Resources/camera-17/aarch64-unix/$module.so"
+done
+for version in "${versions[@]}"; do
     cp "build/shell32-$version.dll" "$generator/Resources/"
     cp "build/winemac-$version.so" "$generator/Resources/"
     codesign "${signing[@]}" "$generator/Resources/winemac-$version.so"
@@ -72,7 +101,7 @@ if [[ -n "${P11_SIGN_IDENTITY:-}" ]]; then
 fi
 codesign "${signing[@]}" "$client_template"
 codesign --verify --deep --strict "$client_template"
-tar -czf "$generator/Resources/ClientTemplate.tar.gz" --uid 0 --gid 0 --numeric-owner --no-mac-metadata --no-xattrs \
+/usr/bin/tar -czf "$generator/Resources/ClientTemplate.tar.gz" --uid 0 --gid 0 --numeric-owner --no-mac-metadata --no-xattrs \
     -C "$client_template" Contents
 
 codesign "${signing[@]}" "$app"

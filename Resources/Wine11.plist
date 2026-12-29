@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>SevenZipURL</key><string>https://github.com/ip7z/7zip/releases/download/26.06/7z2606-mac.tar.xz</string>
+    <key>SevenZipArchiveSHA256</key><string>b6f17920b4240940461dac8ef4009891881ac44d2a5ead625ede2ec8472185dd</string>
+    <key>SevenZipExecutableSHA256</key><string>56cf8eb2fdc6f9c0ac5d7a3cd238505814ac8ed6b88a7c64a7e3256036252c60</string>
+	<key>ReleaseRepository</key>
+	<string>Qianli-Ma/P11_for_mac</string>
+	<key>WineBytes</key>
+	<integer>1396205725</integer>
+	<key>WineSHA256</key>
+	<string>5e826677c423d95484dc03174d68581cba36dac8cfa79ec9f4234503476752b5</string>
+	<key>WineCDHash</key>
+	<string>7aada4285c8ae48d05dc48c8d449f31e515ba789</string>
+	<key>WineURL</key>
+	<string>https://github.com/metalsharp/MetalSharp-Wine/releases/download/v11.0/MetalSharp-Wine-11.0-arm64.zip</string>
+	<key>WineVersion</key>
+	<string>11.0</string>
+</dict>
+</plist>

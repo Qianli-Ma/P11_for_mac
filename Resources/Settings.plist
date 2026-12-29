@@ -8,14 +8,14 @@
 	<key>ReleaseRepository</key>
 	<string>Qianli-Ma/P11_for_mac</string>
 	<key>WineBytes</key>
-	<integer>1396205725</integer>
+	<integer>1626604585</integer>
 	<key>WineSHA256</key>
-	<string>5e826677c423d95484dc03174d68581cba36dac8cfa79ec9f4234503476752b5</string>
+	<string>58cf423adc02731d9ab285d2b47c30d16eb6826c834c2f0e4ba512dba08fe6a9</string>
 	<key>WineCDHash</key>
-	<string>7aada4285c8ae48d05dc48c8d449f31e515ba789</string>
+	<string>3e695174948c8326f29f102ca84e434be7b55b79</string>
 	<key>WineURL</key>
-	<string>https://github.com/metalsharp/MetalSharp-Wine/releases/download/v11.0/MetalSharp-Wine-11.0-arm64.zip</string>
+	<string>https://github.com/metalsharp/MetalSharp-Wine/releases/download/v17.0/MetalSharp-Wine-17.0-arm64.zip</string>
 	<key>WineVersion</key>
-	<string>11.0</string>
+	<string>17.0</string>
 </dict>
 </plist>
