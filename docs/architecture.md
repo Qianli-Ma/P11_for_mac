@@ -24,6 +24,8 @@
 3. Wine 17 还在当前源码目录中构建 DNS、退出程序和 [DirectShow 适配层](../Engines/Wine17/Camera/)。[专属补丁](../Engines/Wine17/Patches/) 与源码版本配套。相机适配层依赖这版 Wine 的头文件、调用表及两种 Windows 架构的 DLL。
 4. [打包入口](../build.sh) 编译启动器和原生组件，保留包内原有资源名并签名。[导出脚本](../scripts/copy-wine-layout) 依据导出客户端的 `Settings.plist` 安装对应引擎的组件。
 
+三个版本的导出客户端复用同一套 `camera-17` 组件。两种架构的 `qcap.dll` 和 `qcap.so` 必须配套，`avicap32.dll` 由所选引擎提供。Wine 10、11 仍不安装 Wine 17 的 4 KB 页助手、DNS 和退出组件。导出目录包含相机组件不代表实际双向视频通话已通过验证。
+
 ## 应用包内的固定名称
 
 | 仓库配置 | Packager 的 Resources | 导出客户端的 Resources |

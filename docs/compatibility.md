@@ -11,7 +11,7 @@
 | 3.4.0.2803 浏览器处理 | 启动参数 | 启动参数 | 兼容组件 |
 | 3.4.0.2803 登录时调整自动代理探测 | 按条件调整 | 保持原设置 | 按条件调整 |
 | 4 KB 页启动助手、DNS 补丁和退出助手 | 未安装 | 未安装 | 安装 |
-| macOS 摄像头和 DirectShow 适配层 | 未安装 | 未安装 | 安装 |
+| 导出时安装 macOS 摄像头和 DirectShow 适配层 | 安装 | 安装 | 安装 |
 
 浏览器和网络策略取决于实际使用的启动器、应用标识和客户端文件校验。若 macOS 已启用自动代理发现或配置，或 Wine 已有代理设置，则保留原设置。详情见[浏览器选择逻辑](../Engines/Shared/Browser/BrowserGraphics.swift)和[网络选择逻辑](../Engines/Shared/Network/NetworkCompatibility.swift)。摄像头的安装条件见[导出脚本](../scripts/copy-wine-layout)。
 
