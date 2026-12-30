@@ -3,6 +3,15 @@ import Security
 
 enum ClientAbout {
     @MainActor
+    static func run(_ alert: NSAlert, onFeedback: () -> Void) -> NSApplication.ModalResponse {
+        // Append after the edition-specific buttons to preserve their update actions.
+        let feedback = alert.addButton(withTitle: "反馈问题…")
+        let response = alert.runModal()
+        if response.rawValue == feedback.tag { onFeedback() }
+        return response
+    }
+
+    @MainActor
     static func alert(runtime: Runtime, client: URL?, updateStatus: String?) -> NSAlert {
         let bundle = runtime.bundle
         let version = bundle.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "版本缺失"

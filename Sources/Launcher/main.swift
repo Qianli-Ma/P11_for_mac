@@ -156,6 +156,7 @@ final class Launcher: NSObject, NSApplicationDelegate {
     private func addClientItems(to menu: NSMenu, shortcut: String) {
         if generated {
             menu.addItem(withTitle: "关于鹏实 e Mac", action: #selector(showAbout), keyEquivalent: "").target = self
+            menu.addItem(withTitle: "反馈问题…", action: #selector(sendFeedback), keyEquivalent: "").target = self
             menu.addItem(.separator())
         }
         let title = generated ? "打开 " + appName : "启动器窗口"
@@ -163,19 +164,26 @@ final class Launcher: NSObject, NSApplicationDelegate {
         menu.addItem(withTitle: title, action: action, keyEquivalent: shortcut).target = self
     }
 
+    @objc private func sendFeedback() {
+        guard let runtime, !busy, !quitting, NSApp.modalWindow == nil else { return }
+        reportFeedback(.problem, runtime: runtime, client: client)
+    }
+
     @objc private func showAbout() {
         guard let runtime, !busy, !quitting, NSApp.modalWindow == nil else { return }
         let alert = ClientAbout.alert(runtime: runtime, client: client, updateStatus: updateStatus)
         NSApp.activate()
         guard WineEngine.portableEngine(for: runtime.bundle.bundleIdentifier) != nil else {
-            alert.runModal()
+            _ = ClientAbout.run(alert, onFeedback: sendFeedback)
             return
         }
         do {
             let updater = try StandaloneUpdater(runtime)
             alert.addButton(withTitle: "更新日志")
             if try StandaloneUpdate.isLocallySigned(at: runtime.bundle.bundleURL) {
-                if alert.runModal() == .alertSecondButtonReturn { updater.showNotes(updated: false) }
+                if ClientAbout.run(alert, onFeedback: sendFeedback) == .alertSecondButtonReturn {
+                    updater.showNotes(updated: false)
+                }
                 return
             }
             var preferences = try StandalonePreferences.read(at: runtime.root)
@@ -183,7 +191,7 @@ final class Launcher: NSObject, NSApplicationDelegate {
             alert.showsSuppressionButton = true
             alert.suppressionButton?.title = "以后自动安装更新"
             alert.suppressionButton?.state = preferences.automatic ? .on : .off
-            let action = alert.runModal()
+            let action = ClientAbout.run(alert, onFeedback: sendFeedback)
             if let checkbox = alert.suppressionButton, preferences.automatic != (checkbox.state == .on) {
                 preferences.automatic = checkbox.state == .on
                 try preferences.save(at: runtime.root)
@@ -564,8 +572,12 @@ final class Launcher: NSObject, NSApplicationDelegate {
     private func reportCrash(_ crash: ClientCrash, runtime: Runtime, client: URL) {
         finish("客户端已退出（\(crash.reason)）。")
         guard generated else { showWindow(); return }
+        reportFeedback(.crash(crash, message: status.stringValue), runtime: runtime, client: client)
+    }
+
+    private func reportFeedback(_ feedback: ClientFeedback, runtime: Runtime, client: URL?) {
         do {
-            if let url = try crash.prompt(runtime: runtime, client: client, message: status.stringValue),
+            if let url = try feedback.prompt(runtime: runtime, client: client),
                !NSWorkspace.shared.open(url) {
                 throw LauncherFailure("无法打开默认浏览器，请检查浏览器设置后再试。")
             }

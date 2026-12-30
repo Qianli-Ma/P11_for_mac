@@ -4,7 +4,7 @@ cd "$(dirname "$0")/../.."
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 xcrun swiftc -target arm64-apple-macos15.0 -module-cache-path "$PWD/build/modules" \
-    Sources/Launcher/{Runtime,CompatibilityInstall,ClientCrash}.swift Sources/Icons/*.swift \
+    Sources/Launcher/{Runtime,CompatibilityInstall,ClientCrash,ClientAbout}.swift Sources/Icons/*.swift \
     Sources/Updates/{Release,StandaloneUpdate}.swift Tests/Dialog/CheckCrash.swift -o "$tmp/check"
 
 check() {
@@ -20,10 +20,13 @@ check() {
 }
 
 check portable.wine10 Wine10 10.0 独立安装版
+check exported10 Wine10 10.0 自行打包版
 IFS=. read -r major minor patch <<< "$(sw_vers -productVersion)"
 if ((major > 26 || (major == 26 && minor >= 4))); then
     check portable.wine11 Wine11 11.0 独立安装版
+    check exported11 Wine11 11.0 自行打包版
 fi
 if ((major >= 27)); then
-    check exported Wine17 17.0 自行打包版
+    check portable.wine17 Wine17 17.0 独立安装版
+    check exported17 Wine17 17.0 自行打包版
 fi
