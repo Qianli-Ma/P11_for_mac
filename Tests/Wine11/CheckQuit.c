@@ -67,7 +67,7 @@ int main(void)
     check(chat, NULL, FALSE, prepare);
     ShowWindow(chat, SW_SHOW);
 
-    HWND doc = CreateWindowW(cls.lpszClassName, L"Document", style, 0, 0, 400, 300, NULL, NULL, cls.hInstance, NULL);
+    HWND doc = CreateWindowW(cls.lpszClassName, L"Document", style, 100, 100, 400, 300, NULL, NULL, cls.hInstance, NULL);
     if (!doc) return 1;
     WCHAR lone[] = L"Window.exe prepare-quit check.exe";
     check(chat, doc, TRUE, lone);
@@ -75,6 +75,28 @@ int main(void)
     check(chat, doc, TRUE, prepare);
     EnableWindow(doc, TRUE);
     check(chat, doc, FALSE, prepare);
+
+    // The document has a separate layered Qt window extending 28 pixels on every side.
+    ShowWindow(chat, SW_SHOW);
+    cls.lpszClassName = L"Qt51518QWindowToolSaveBits";
+    if (!RegisterClassW(&cls)) return 1;
+    HWND frame = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_LAYERED, cls.lpszClassName, L"",
+                                 WS_POPUP | WS_VISIBLE, 72, 72, 456, 356, NULL, NULL, cls.hInstance, NULL);
+    if (!frame || !IsWindowVisible(frame)) return 1;
+    check(chat, doc, TRUE, lone);
+    EnableWindow(doc, FALSE);
+    check(chat, doc, TRUE, prepare);
+    EnableWindow(doc, TRUE);
+    check(chat, doc, FALSE, prepare);
+    if (!IsWindowVisible(frame)) return 1;
+
+    ShowWindow(chat, SW_SHOW);
+    if (!SetWindowPos(frame, doc, 73, 72, 456, 356, SWP_NOACTIVATE)) return 1;
+    check(chat, doc, TRUE, prepare);
+    if (!SetWindowPos(frame, doc, 72, 72, 456, 356, SWP_NOACTIVATE)) return 1;
+    check(chat, doc, FALSE, prepare);
+    if (!IsWindowVisible(frame)) return 1;
+    DestroyWindow(frame);
     DestroyWindow(chat);
 
     WCHAR shutdown[] = L"wineboot.exe --end-session --shutdown";

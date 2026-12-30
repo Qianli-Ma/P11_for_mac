@@ -88,22 +88,47 @@ static BOOL is_main_window(HWND window)
         GetWindowTextLengthW(window) > 0;
 }
 
+// Qt draws a document frame in a separate layered window. Match its geometry
+// independently of Z order and DPI, without exempting unrelated tool windows.
+static BOOL is_document_frame(HWND frame, const RECT *outer)
+{
+    DWORD pid;
+    if (!(GetWindowLongW(frame, GWL_EXSTYLE) & WS_EX_LAYERED) || GetWindow(frame, GW_OWNER) ||
+        !IsWindowEnabled(frame) || !GetWindowThreadProcessId(frame, &pid)) return FALSE;
+
+    HWND doc = NULL;
+    while ((doc = FindWindowExW(NULL, doc, L"Qt51518QWindowIcon", NULL))) {
+        DWORD owner_pid;
+        RECT inner;
+        WCHAR title[16];
+        if (!GetWindowThreadProcessId(doc, &owner_pid) || owner_pid != pid || !IsWindowVisible(doc) ||
+            !is_main_window(doc) || !GetWindowTextW(doc, title, ARRAYSIZE(title)) ||
+            !wcscmp(title, L"鹏实e") || !GetWindowRect(doc, &inner)) continue;
+        LONG margin = inner.left - outer->left;
+        if (margin > 0 && InflateRect(&inner, margin, margin) && EqualRect(&inner, outer)) return TRUE;
+    }
+    return FALSE;
+}
+
 struct chat_search { BOOL allow_documents, blocked; };
 
 // The login dialog shares the product title, but lacks both sizing buttons.
 static BOOL CALLBACK find_chat_window(HWND window, LPARAM param)
 {
     if (!IsWindowVisible(window) || !is_client_window(window)) return TRUE;
+    struct chat_search *search = (struct chat_search *)param;
     RECT rect;
     WCHAR cls[80];
     if ((GetWindowLongW(window, GWL_EXSTYLE) & WS_EX_TOOLWINDOW) &&
-        GetWindowRect(window, &rect) && rect.right - rect.left == 1 && rect.bottom - rect.top == 1 &&
-        GetClassNameW(window, cls, ARRAYSIZE(cls)) && !wcscmp(cls, L"Qt51518QWindowToolSaveBits"))
-        return TRUE; // Qt's invisible 1x1 tray helper has WS_VISIBLE.
+        GetWindowRect(window, &rect) &&
+        GetClassNameW(window, cls, ARRAYSIZE(cls)) && !wcscmp(cls, L"Qt51518QWindowToolSaveBits")) {
+        // Qt's invisible 1x1 tray helper has WS_VISIBLE.
+        if (rect.right - rect.left == 1 && rect.bottom - rect.top == 1) return TRUE;
+        if (search->allow_documents && is_document_frame(window, &rect)) return TRUE;
+    }
 
     WCHAR title[16];
     const DWORD buttons = WS_MINIMIZEBOX | WS_MAXIMIZEBOX;
-    struct chat_search *search = (struct chat_search *)param;
     if (!is_main_window(window) || GetWindow(window, GW_OWNER) || !IsWindowEnabled(window) ||
         (GetWindowLongW(window, GWL_STYLE) & buttons) != buttons ||
         (GetClassLongW(window, GCL_STYLE) & CS_NOCLOSE) ||
