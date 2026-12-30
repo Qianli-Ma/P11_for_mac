@@ -8,7 +8,7 @@
 | --- | --- |
 | [Attachments](../Engines/Shared/Attachments/) | 在 Wine 处理文件关联前识别聊天附件 |
 | [Menu](../Engines/Shared/Menu/) | 把应用菜单交给启动器，安装与引擎匹配的窗口驱动 |
-| [Display](../Engines/Shared/Display/) | Retina、键盘映射、文档窗口刷新和主窗口监视 |
+| [Display](../Engines/Shared/Display/) | 客户端多屏识别、Retina、键盘映射、文档窗口刷新和主窗口监视 |
 | [Browser](../Engines/Shared/Browser/) | 客户端与浏览器版本匹配、兼容组件和图形参数 |
 | [Network](../Engines/Shared/Network/) | 根据客户端版本和运行环境选择连接设置 |
 | [Camera](../Engines/Shared/Camera/) | macOS 采集助手、进程通信、帧转换和签名权限 |

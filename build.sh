@@ -50,7 +50,7 @@ swiftc=(xcrun swiftc -O -target arm64-apple-macos15.0 -module-cache-path "$PWD/b
     Sources/Launcher/{Runtime,CompatibilityInstall}.swift Sources/Icons/*.swift Sources/Updates/{Release,StandaloneUpdate}.swift \
     -o "$generator/MacOS/$name"
 "${swiftc[@]}" Sources/{Launcher,Icons,Updates,Bridge}/*.swift Sources/GeneratorCore/AppBinding.swift \
-    Engines/Shared/{Browser,Network}/*.swift \
+    Engines/Shared/{Browser,Display,Network}/*.swift \
     -o "$client/MacOS/P11"
 "${swiftc[@]}" Native/Picker/main.swift -o "$picker/Contents/MacOS/macpicker"
 "${swiftc[@]}" Sources/Updates/Release.swift Native/Relaunch/main.swift -o "$generator/Helpers/relaunch"
