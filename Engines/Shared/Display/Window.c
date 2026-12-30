@@ -88,25 +88,60 @@ static BOOL is_main_window(HWND window)
         GetWindowTextLengthW(window) > 0;
 }
 
+// Qt draws a document frame in a separate layered window. Match its geometry
+// independently of Z order and DPI, without exempting unrelated tool windows.
+static BOOL is_document_frame(HWND frame, const RECT *outer)
+{
+    DWORD pid;
+    if (!(GetWindowLongW(frame, GWL_EXSTYLE) & WS_EX_LAYERED) || GetWindow(frame, GW_OWNER) ||
+        !IsWindowEnabled(frame) || !GetWindowThreadProcessId(frame, &pid)) return FALSE;
+
+    HWND doc = NULL;
+    while ((doc = FindWindowExW(NULL, doc, L"Qt51518QWindowIcon", NULL))) {
+        DWORD owner_pid;
+        RECT inner;
+        WCHAR title[16];
+        if (!GetWindowThreadProcessId(doc, &owner_pid) || owner_pid != pid || !IsWindowVisible(doc) ||
+            !is_main_window(doc) || !GetWindowTextW(doc, title, ARRAYSIZE(title)) ||
+            !wcscmp(title, L"鹏实e") || !GetWindowRect(doc, &inner)) continue;
+        LONG margin = inner.left - outer->left;
+        if (margin > 0 && InflateRect(&inner, margin, margin) && EqualRect(&inner, outer)) return TRUE;
+    }
+    return FALSE;
+}
+
+struct chat_search { BOOL allow_documents, blocked; };
+
 // The login dialog shares the product title, but lacks both sizing buttons.
-// Only pre-close a lone chat window. Other windows keep normal session handling.
 static BOOL CALLBACK find_chat_window(HWND window, LPARAM param)
 {
     if (!IsWindowVisible(window) || !is_client_window(window)) return TRUE;
+    struct chat_search *search = (struct chat_search *)param;
     RECT rect;
     WCHAR cls[80];
     if ((GetWindowLongW(window, GWL_EXSTYLE) & WS_EX_TOOLWINDOW) &&
-        GetWindowRect(window, &rect) && rect.right - rect.left == 1 && rect.bottom - rect.top == 1 &&
-        GetClassNameW(window, cls, ARRAYSIZE(cls)) && !wcscmp(cls, L"Qt51518QWindowToolSaveBits"))
-        return TRUE; // Qt's invisible 1x1 tray helper has WS_VISIBLE.
+        GetWindowRect(window, &rect) &&
+        GetClassNameW(window, cls, ARRAYSIZE(cls)) && !wcscmp(cls, L"Qt51518QWindowToolSaveBits")) {
+        // Qt's invisible 1x1 tray helper has WS_VISIBLE.
+        if (rect.right - rect.left == 1 && rect.bottom - rect.top == 1) return TRUE;
+        if (search->allow_documents && is_document_frame(window, &rect)) return TRUE;
+    }
 
     WCHAR title[16];
     const DWORD buttons = WS_MINIMIZEBOX | WS_MAXIMIZEBOX;
-    if (best || !is_main_window(window) || GetWindow(window, GW_OWNER) || !IsWindowEnabled(window) ||
+    if (!is_main_window(window) || GetWindow(window, GW_OWNER) || !IsWindowEnabled(window) ||
         (GetWindowLongW(window, GWL_STYLE) & buttons) != buttons ||
         (GetClassLongW(window, GCL_STYLE) & CS_NOCLOSE) ||
-        !GetWindowTextW(window, title, ARRAYSIZE(title)) || wcscmp(title, L"鹏实e")) {
-        *(BOOL *)param = TRUE;
+        !GetWindowTextW(window, title, ARRAYSIZE(title))) {
+        search->blocked = TRUE;
+        return FALSE;
+    }
+    // Wine 11 can leave independent document windows to WM_QUERYENDSESSION.
+    // Never send SC_CLOSE to a document or choose between duplicate chat windows.
+    BOOL chat = !wcscmp(title, L"鹏实e");
+    if (!chat && search->allow_documents) return TRUE;
+    if (!chat || best) {
+        search->blocked = TRUE;
         return FALSE;
     }
     best = window;
@@ -120,10 +155,10 @@ static void CALLBACK chat_closed(HWINEVENTHOOK hook, DWORD event, HWND window, L
         (event == EVENT_OBJECT_HIDE || event == EVENT_OBJECT_DESTROY)) PostQuitMessage(0);
 }
 
-static int prepare_quit(void)
+static int prepare_quit(BOOL allow_documents)
 {
-    BOOL other = FALSE;
-    if (!EnumWindows(find_chat_window, (LPARAM)&other)) return other ? 0 : 1;
+    struct chat_search search = { .allow_documents = allow_documents };
+    if (!EnumWindows(find_chat_window, (LPARAM)&search)) return search.blocked ? 0 : 1;
     if (!best) return 0;
 
     // Qt cancels WM_QUERYENDSESSION when closing the chat window to the tray.
@@ -286,7 +321,8 @@ int wmain(int argc, WCHAR **argv)
     }
     if (!wcscmp(argv[1], L"watch")) return watch_documents();
     if (!wcscmp(argv[1], L"prepare-network")) return prepare_network();
-    if (!wcscmp(argv[1], L"prepare-quit")) return prepare_quit();
+    if (!wcscmp(argv[1], L"prepare-quit")) return prepare_quit(FALSE);
+    if (!wcscmp(argv[1], L"prepare-quit-with-documents")) return prepare_quit(TRUE);
     if (wcscmp(argv[1], L"show")) return 2;
     EnumWindows(find_window, 0);
     // A reopen can arrive while the client is still creating its first window.

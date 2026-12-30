@@ -657,7 +657,7 @@ final class Launcher: NSObject, NSApplicationDelegate {
         guard let runtime, process != nil || watcher != nil || shutdownIncomplete else { return .terminateNow }
         quitting = true
         shutdownIncomplete = true
-        if runtime.engine != .wine17 { stopWatcher() }
+        if runtime.engine == .wine10 { stopWatcher() }
         setBusy(true)
         progressStatus("正在退出客户端", nil)
         requestShutdown(runtime, sender: sender)

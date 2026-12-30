@@ -44,10 +44,16 @@ enum Bridge {
     }
 
     static func prepareQuit(_ runtime: Runtime, client: URL) throws {
-        guard runtime.engine == .wine17, client.lastPathComponent.lowercased() == "penglab.exe" else { return }
+        guard client.lastPathComponent.lowercased() == "penglab.exe" else { return }
+        let command: String
+        switch runtime.engine {
+        case .wine10: return
+        case .wine11: command = "prepare-quit-with-documents"
+        case .wine17: command = "prepare-quit"
+        }
         do {
             try run(runtime, [runtime.bundle.resourceURL!.appendingPathComponent("Window.exe").path,
-                              "prepare-quit", client.lastPathComponent])
+                              command, client.lastPathComponent])
         } catch {
             throw LauncherFailure("无法确认鹏实 e 主窗口已收起。请检查是否有待处理的窗口。\n\(error.localizedDescription)")
         }
