@@ -26,23 +26,25 @@ final class Launcher: NSObject, NSApplicationDelegate {
         didSet {
             updateActivity()
             if process != nil && statusItem == nil {
-                if !generated { NSApp.setActivationPolicy(.accessory) }
-                let menu = NSMenu()
-                addClientItems(to: menu, shortcut: "")
-                if !generated {
-                    menu.addItem(withTitle: "检查启动器更新…", action: #selector(checkUpdate), keyEquivalent: "").target = self
+                let item = NSStatusBar.system.statusItem(withLength: generated ? NSStatusItem.squareLength : NSStatusItem.variableLength)
+                if generated {
+                    let button = item.button!
+                    button.image = trayImage(NSApp.applicationIconImage)
+                    button.toolTip = appName
+                    button.setAccessibilityLabel(appName)
+                    button.target = self
+                    button.action = #selector(trayClicked(_:))
+                    button.sendAction(on: [.leftMouseUp, .rightMouseUp])
+                } else {
+                    NSApp.setActivationPolicy(.accessory)
+                    item.button?.title = appName
+                    item.menu = statusMenu()
                 }
-                menu.addItem(.separator())
-                menu.addItem(withTitle: "退出 " + appName, action: #selector(NSApplication.terminate(_:)), keyEquivalent: "").target = NSApp
-                let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-                item.button?.title = appName
-                item.button?.toolTip = updateStatus
-                item.menu = menu
                 statusItem = item
             } else if process == nil, let item = statusItem {
                 NSStatusBar.system.removeStatusItem(item)
                 statusItem = nil
-                if !quitting && !clientQuitRequested {
+                if !generated && !quitting && !clientQuitRequested {
                     NSApp.setActivationPolicy(.regular)
                 }
             }
@@ -61,6 +63,11 @@ final class Launcher: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         let notifications = NSWorkspace.shared.notificationCenter
+        if generated {
+            DistributedNotificationCenter.default().addObserver(
+                self, selector: #selector(trayImageChanged(_:)), name: .init("org.p11.client.tray-image"),
+                object: String(getpid()), suspensionBehavior: .deliverImmediately)
+        }
         DistributedNotificationCenter.default().addObserver(
             self, selector: #selector(requestMenu(_:)), name: .init("org.p11.client.request-menu"),
             object: String(getpid()), suspensionBehavior: .deliverImmediately)
@@ -153,14 +160,66 @@ final class Launcher: NSObject, NSApplicationDelegate {
         startInstall(archive, runtime: runtime)
     }
 
-    private func addClientItems(to menu: NSMenu, shortcut: String) {
+    private func trayImage(_ image: NSImage) -> NSImage {
+        let icon = image.copy() as! NSImage
+        icon.size = NSSize(width: 18, height: 18)
+        return icon
+    }
+
+    @objc private func trayImageChanged(_ note: Notification) {
+        guard let button = statusItem?.button else { return }
+        if note.userInfo == nil {
+            button.image = trayImage(NSApp.applicationIconImage)
+            return
+        }
+        guard let data = note.userInfo?["icon"] as? Data, let image = NSImage(data: data) else {
+            NSLog("无法读取鹏实 e 托盘图标")
+            return
+        }
+        button.image = trayImage(image)
+    }
+
+    @objc private func trayClicked(_ button: NSStatusBarButton) {
+        if let event = NSApp.currentEvent, event.type == .rightMouseUp || event.modifierFlags.contains(.control) {
+            NSMenu.popUpContextMenu(statusMenu(), with: event, for: button)
+        } else {
+            reopenFromTray()
+        }
+    }
+
+    @objc private func reopenFromTray() {
+        guard !busy, !quitting, NSApp.modalWindow == nil else { return }
+        // A status item click can leave the launcher inactive. Use the same reopen event as the Dock.
+        let configuration = NSWorkspace.OpenConfiguration()
+        configuration.allowsRunningApplicationSubstitution = false
+        Task {
+            do {
+                _ = try await NSWorkspace.shared.openApplication(at: Bundle.main.bundleURL, configuration: configuration)
+            } catch {
+                reportFailure("无法从菜单栏打开鹏实 e。\n\(error.localizedDescription)")
+            }
+        }
+    }
+
+    private func statusMenu() -> NSMenu {
+        let menu = NSMenu()
+        addClientItems(to: menu, shortcut: "", openAction: #selector(reopenFromTray))
+        if !generated {
+            menu.addItem(withTitle: "检查启动器更新…", action: #selector(checkUpdate), keyEquivalent: "").target = self
+        }
+        menu.addItem(.separator())
+        menu.addItem(withTitle: "退出 " + appName, action: #selector(NSApplication.terminate(_:)), keyEquivalent: "").target = NSApp
+        return menu
+    }
+
+    private func addClientItems(to menu: NSMenu, shortcut: String, openAction: Selector = #selector(open)) {
         if generated {
             menu.addItem(withTitle: "关于鹏实 e Mac", action: #selector(showAbout), keyEquivalent: "").target = self
             menu.addItem(withTitle: "反馈问题…", action: #selector(sendFeedback), keyEquivalent: "").target = self
             menu.addItem(.separator())
         }
         let title = generated ? "打开 " + appName : "启动器窗口"
-        let action = generated ? #selector(open) : #selector(showWindow)
+        let action = generated ? openAction : #selector(showWindow)
         menu.addItem(withTitle: title, action: action, keyEquivalent: shortcut).target = self
     }
 
@@ -218,7 +277,6 @@ final class Launcher: NSObject, NSApplicationDelegate {
             case .restart: NSApp.terminate(nil)
             case .continuing(let message):
                 updateStatus = message
-                statusItem?.button?.toolTip = message
                 let alert = NSAlert()
                 alert.messageText = "鹏实 e 软件更新"
                 alert.informativeText = message
