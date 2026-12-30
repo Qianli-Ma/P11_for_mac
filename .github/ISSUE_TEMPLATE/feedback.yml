@@ -1,0 +1,35 @@
+name: 反馈问题或提出功能建议
+description: 报告使用 P11 Packager 或鹏实 e 时遇到的问题，或提出新功能建议。
+body:
+  - type: checkboxes
+    id: progress
+    attributes:
+      label: 提交前确认
+      description: 请先查看 [README 的开发进度](https://github.com/Qianli-Ma/P11_for_mac/blob/main/README.md#开发进度)。如果已有相同条目，请在下方注明。已划掉的问题再次出现时，请补充复现步骤。
+      options:
+        - label: 我已查看开发进度，核对过是否已有相同的问题或功能建议。
+          required: true
+  - type: dropdown
+    id: kind
+    attributes:
+      label: 反馈类型
+      options:
+        - 问题反馈（bug）
+        - 功能建议（feat）
+    validations:
+      required: true
+  - type: textarea
+    id: description
+    attributes:
+      label: 问题现象或功能需求
+      description: 请描述实际情况和期望结果，或说明希望增加什么功能。如有对应的开发进度条目，请写在这里。
+      placeholder: 提交后内容将公开，请勿填写账号、聊天内容或其他隐私信息。
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 复现步骤或使用场景
+      description: 遇到问题时，请按顺序写出操作步骤和出现频率。提出功能建议时，请说明在什么场景下需要它。
+    validations:
+      required: true

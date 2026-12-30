@@ -2,7 +2,7 @@
 
 P11 Packager 借助 Wine 在 Mac 上运行 Windows 版鹏实 e。只需在本机打包一次，以后直接从 Finder 打开 `鹏实 e.app` 即可。
 
-**[下载最新版 P11 Packager（DMG）](https://github.com/Qianli-Ma/P11_for_mac/releases/latest/download/P11-Packager-macOS-arm64.dmg)** · [首次使用](#首次使用) · [更新已有应用](#原位更新已有应用) · [常见问题](#常见问题) · [所有版本](https://github.com/Qianli-Ma/P11_for_mac/releases)
+**[下载最新版 P11 Packager（DMG）](https://github.com/Qianli-Ma/P11_for_mac/releases/latest/download/P11-Packager-macOS-arm64.dmg)** · [首次使用](#首次使用) · [更新已有应用](#原位更新已有应用) · [开发进度](#开发进度) · [常见问题](#常见问题) · [所有版本](https://github.com/Qianli-Ma/P11_for_mac/releases)
 
 **[1.2.5 更新日志](docs/releases/1.2.5.md)** · 鹏实 e 支持一对一语音和视频通话，可预览自己的画面。已在 macOS 27.4 的 Wine 17 版上实测。多人会议尚未验证。
 
@@ -65,6 +65,36 @@ P11 Packager 借助 Wine 在 Mac 上运行 Windows 版鹏实 e。只需在本机
 
 更新需要应用所在目录可写，请保留资料备份。Apple 公证仅覆盖正式发布的 P11 Packager。独立安装版的构建 19 和 20 使用 Developer ID 签名，未提交 Apple 公证。
 
+## 开发进度
+
+已划掉的项目已在主分支修复，可能尚未发布。查看[各版本更新日志](https://github.com/Qianli-Ma/P11_for_mac/releases)可确认你的版本包含哪些修复。
+
+### 待解决
+
+- [ ] `bug` 菜单栏右侧同时显示鹏实 e 图标和文字，悬停没有提示，点击图标无法唤回主窗或打开菜单
+- [ ] `bug` 使用文档时，左上角菜单栏的应用名称在「鹏实 e」和「Wine」之间反复切换
+- [ ] `bug` 切回鹏实 e 后，菜单栏仍显示其他应用的菜单
+- [ ] `bug` 点击聊天主窗时，独立浏览器窗口也跟着回到前台
+- [ ] `bug` 打开文档后，要等很久才能看到正文
+- [ ] `bug` 拖动窗口时出现卡顿
+- [ ] `bug` 使用多块屏幕时，新窗口没有在主窗口所在的屏幕上打开
+- [ ] `bug` 在 App Exposé 中找不到鹏实 e 主窗口
+- [ ] `bug` 调度中心把鹏实 e 显示为 Wine 的名称和图标
+- [ ] `bug` 文档外围窗口横跨三块屏幕，下沿超出桌面
+- [ ] `bug` Dock 中偶尔多出一个 Wine 图标
+- [ ] `bug` 鼠标滚轮的滚动方向有时与 macOS 相反
+- [ ] `bug` 点击「文件」后无法打开文件列表
+- [ ] `feat` 为电话、会议和浏览器分别显示不同的图标
+
+### 已解决
+
+- [x] `bug` ~~浏览器中右击网页或标签时，菜单出现在另一块屏幕上~~
+- [x] `bug` ~~使用多块屏幕时，关闭文档的确认框看不到或点不到~~
+- [x] `bug` ~~正常退出时提示失败，客户端仍在后台运行~~
+- [x] `bug` ~~登录后聊天主窗停在「接收中」约一分钟，期间无法操作~~
+
+[反馈问题或提出功能建议](https://github.com/Qianli-Ma/P11_for_mac/issues/new?template=feedback.yml)时，如果清单里已有相同条目，请注明是哪一项。已划掉的问题再次出现时，请补充复现步骤。
+
 ## 常见问题
 
 ### 怎样发起语音和视频通话？
@@ -87,9 +117,9 @@ P11 Packager 借助 Wine 在 Mac 上运行 Windows 版鹏实 e。只需在本机
 
 当前分支的 Wine 10、11、17 自行打包版和独立安装版都可以从「鹏实 e → 反馈问题…」或「关于鹏实 e Mac → 反馈问题…」发起反馈。点「在 GitHub 上反馈…」后，浏览器会打开预填了打包方式和版本信息的草稿。请补充复现步骤、预期结果和实际结果，检查隐私信息后再提交。点「取消」不会打开浏览器。
 
-从 1.2.5 起，客户端意外退出时也可点提示框中的「在 GitHub 上反馈…」打开[新建 Issue 页面](https://github.com/Qianli-Ma/P11_for_mac/issues/new)。草稿会额外填写退出码或终止信号。点「好」只关闭提示框。
+从 1.2.5 起，客户端意外退出时也可点提示框中的「在 GitHub 上反馈…」打开反馈草稿。草稿会额外填写退出码或终止信号。点「好」只关闭提示框。
 
-两种草稿都不会附带日志、本地路径或聊天内容。提交的 Issue 将公开。如果旧版没有反馈入口，或窗口卡住无法操作，也可以直接使用上面的链接反馈。
+两种草稿都不会附带日志、本地路径或聊天内容。提交的 Issue 将公开。提交前请先查看[开发进度](#开发进度)。如果旧版没有反馈入口、窗口卡住或想提出功能建议，请直接填写 [GitHub 反馈表单](https://github.com/Qianli-Ma/P11_for_mac/issues/new?template=feedback.yml)。
 
 ### 「导出 APP」或「更新 APP」是灰色的，怎么办？
 
