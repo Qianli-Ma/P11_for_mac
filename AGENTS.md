@@ -5,7 +5,7 @@
 在 PengLab 工作区协作时，先读工作区根目录的 `AGENTS.md`、`Orchestra/BOARD.md` 和 `Orchestra/AGENTS.md`。从 `Orchestra/HANDOFF.md` 核对本轮任务、暂停状态、版本和现场。以下协作记录均相对 PengLab 根目录，留在本机。公开仓库只保存流程和适合公开的代码、测试及文档。
 
 - Planner 在 `Orchestra/PLAN.md` 推荐下一项和验收条件。Orchestra 负责派工、实机分配和验收。一个问题开一个 Task，按需调用 Wine 10、11、17 Worker。记录所有参与线程，包括临时协助和中途停止的调查。
-- 新线程先按编号、症状和引擎查 `bug.md`、`Orchestra/FINDINGS.md` 和 `Orchestra/DECISIONS.md`。从已有证据继续，重复试验时说明条件变化或缺少的证据。
+- 新线程先按编号、症状和引擎查 `tracker.md`、`Orchestra/FINDINGS.md` 和 `Orchestra/DECISIONS.md`。从已有证据继续，重复试验时说明条件变化或缺少的证据。
 - 日常只向 Orchestra 回报结论、验证范围、阻塞、提交号和证据位置。详细过程留在报告，按需核查。Release 每次发布记录版本、提交、发布结果和未决事项，发布完成后通知 Orchestra。
 
 ## 线程换届
@@ -27,8 +27,8 @@ Orchestra 在 `Orchestra/HANDOFF.md` 记录计数和上次计入的任务、发�
 ## Wine 测试与问题记录
 
 - Wine 10、11、17 由 Orchestra 统筹串行实测。全机同时只运行一份鹏实 e。切换前正常退出旧实例并确认进程结束，隐藏窗口不算退出。
-- 三个线程共用 PengLab 工作区根目录的 `bug.md`。每次启动或重开测试版前，用工作区的 `Orchestra/open-client.py` 查询当前引擎，在对话中只提醒「待查」和「待复验」项。清单为空时告知用户无需重复检查。
-- 用户已反馈的现象记为「已发现」。各线程收到结果后立即报给 Orchestra，转交 Bug Tracker 统一维护 `bug.md`，按引擎记录日期、构建、条件和结果。源码对照不能代替实测。相关修复或测试条件变化时，只将受影响的项目标为「待复验」。
+- 三个线程共用 PengLab 工作区根目录的 `tracker.md`。每次启动或重开测试版前，用工作区的 `Orchestra/open-client.py` 查询当前引擎，在对话中只提醒「待查」和「待复验」项。清单为空时告知用户无需重复检查。
+- 用户已反馈的现象记为「已发现」。各线程收到结果后立即报给 Orchestra，转交 Bug Tracker 统一维护 `tracker.md`，按引擎记录日期、构建、条件和结果。源码对照不能代替实测。相关修复或测试条件变化时，只将受影响的项目标为「待复验」。
 
 ## 归档前核对
 
