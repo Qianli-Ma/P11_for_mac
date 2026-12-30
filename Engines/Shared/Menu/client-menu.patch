@@ -54,3 +54,53 @@
 +
          NSNumber* displayID;
          NSDictionary* modesToRealize = [latentDisplayModes autorelease];
+--- dlls/winemac.drv/cocoa_status_item.m
++++ dlls/winemac.drv/cocoa_status_item.m
+@@ -30,6 +30,7 @@
+
+ @interface WineStatusItem : NSView
+ {
++    NSString* trayOwner;
+     NSStatusItem* item;
+     WineEventQueue* queue;
+     NSTrackingArea* trackingArea;
+@@ -55,6 +56,10 @@
+         self = [super initWithFrame:NSMakeRect(0, 0, thickness, thickness)];
+         if (self)
+         {
++            // The generated Mac app handles clicks. Relay only the tray image, never the tooltip.
++            trayOwner = [NSProcessInfo.processInfo.environment[@"P11_TRAY_OWNER"] copy];
++            if (trayOwner) return self;
++
+             item = [[statusBar statusItemWithLength:NSSquareStatusItemLength] retain];
+             // This is a retain cycle which is broken in -removeFromStatusBar.
+             [item setView:self];
+@@ -79,12 +84,20 @@
+             [item release];
+         }
+         [image release];
++        [trayOwner release];
+         [trackingArea release];
+         [super dealloc];
+     }
+
+     - (void) setImage:(NSImage*)inImage
+     {
++        if (trayOwner)
++        {
++            NSData* icon = [inImage TIFFRepresentation];
++            [NSDistributedNotificationCenter.defaultCenter postNotificationName:@"org.p11.client.tray-image"
++                object:trayOwner userInfo:icon ? @{@"icon": icon} : nil deliverImmediately:YES];
++            return;
++        }
+         if (image != inImage)
+         {
+             [image release];
+@@ -95,6 +108,7 @@
+
+     - (void) removeFromStatusBar
+     {
++        if (trayOwner) self.image = nil;
+         if (item)
+         {
+             NSStatusBar* statusBar = [NSStatusBar systemStatusBar];

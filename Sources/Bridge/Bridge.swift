@@ -65,12 +65,14 @@ enum Bridge {
     }
 
     static func watch(_ runtime: Runtime, client: URL) throws -> (Process, FileHandle) {
-        // The watcher starts explorer.exe, which publishes Wine 10's monitor layout.
+        // The watcher starts explorer.exe, which hosts the tray and Wine 10's monitor layout.
         let arguments = [runtime.bundle.resourceURL!.appendingPathComponent("Window.exe").path,
                          "watch", client.lastPathComponent]
-        let task = runtime.engine == .wine10
+        let generated = runtime.bundle.bundleIdentifier?.hasPrefix(AppBinding.identifierPrefix) == true
+        let task = generated || runtime.engine == .wine10
             ? runtime.bundledWineProcess(arguments, directory: runtime.root)
             : runtime.wineProcess(arguments, directory: runtime.root)
+        if generated { task.environment?["P11_TRAY_OWNER"] = String(getpid()) }
         let pipe = Pipe()
         task.standardOutput = pipe
         try task.run()
