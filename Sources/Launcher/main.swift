@@ -25,18 +25,17 @@ final class Launcher: NSObject, NSApplicationDelegate {
     private var process: Process? {
         didSet {
             updateActivity()
+            // Wine supplies the client's tray icon. Only the accessory launcher needs its own menu.
+            guard !generated else { return }
             if process != nil && statusItem == nil {
-                if !generated { NSApp.setActivationPolicy(.accessory) }
+                NSApp.setActivationPolicy(.accessory)
                 let menu = NSMenu()
                 addClientItems(to: menu, shortcut: "")
-                if !generated {
-                    menu.addItem(withTitle: "检查启动器更新…", action: #selector(checkUpdate), keyEquivalent: "").target = self
-                }
+                menu.addItem(withTitle: "检查启动器更新…", action: #selector(checkUpdate), keyEquivalent: "").target = self
                 menu.addItem(.separator())
                 menu.addItem(withTitle: "退出 " + appName, action: #selector(NSApplication.terminate(_:)), keyEquivalent: "").target = NSApp
                 let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
                 item.button?.title = appName
-                item.button?.toolTip = updateStatus
                 item.menu = menu
                 statusItem = item
             } else if process == nil, let item = statusItem {
@@ -218,7 +217,6 @@ final class Launcher: NSObject, NSApplicationDelegate {
             case .restart: NSApp.terminate(nil)
             case .continuing(let message):
                 updateStatus = message
-                statusItem?.button?.toolTip = message
                 let alert = NSAlert()
                 alert.messageText = "鹏实 e 软件更新"
                 alert.informativeText = message
