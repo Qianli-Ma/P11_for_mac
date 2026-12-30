@@ -182,15 +182,28 @@ final class Launcher: NSObject, NSApplicationDelegate {
     @objc private func trayClicked(_ button: NSStatusBarButton) {
         if let event = NSApp.currentEvent, event.type == .rightMouseUp || event.modifierFlags.contains(.control) {
             NSMenu.popUpContextMenu(statusMenu(), with: event, for: button)
-        } else if !busy && !quitting && NSApp.modalWindow == nil {
-            NSApp.activate()
-            open()
+        } else {
+            reopenFromTray()
+        }
+    }
+
+    @objc private func reopenFromTray() {
+        guard !busy, !quitting, NSApp.modalWindow == nil else { return }
+        // A status item click can leave the launcher inactive. Use the same reopen event as the Dock.
+        let configuration = NSWorkspace.OpenConfiguration()
+        configuration.allowsRunningApplicationSubstitution = false
+        Task {
+            do {
+                _ = try await NSWorkspace.shared.openApplication(at: Bundle.main.bundleURL, configuration: configuration)
+            } catch {
+                reportFailure("无法从菜单栏打开鹏实 e。\n\(error.localizedDescription)")
+            }
         }
     }
 
     private func statusMenu() -> NSMenu {
         let menu = NSMenu()
-        addClientItems(to: menu, shortcut: "")
+        addClientItems(to: menu, shortcut: "", openAction: #selector(reopenFromTray))
         if !generated {
             menu.addItem(withTitle: "检查启动器更新…", action: #selector(checkUpdate), keyEquivalent: "").target = self
         }
@@ -199,14 +212,14 @@ final class Launcher: NSObject, NSApplicationDelegate {
         return menu
     }
 
-    private func addClientItems(to menu: NSMenu, shortcut: String) {
+    private func addClientItems(to menu: NSMenu, shortcut: String, openAction: Selector = #selector(open)) {
         if generated {
             menu.addItem(withTitle: "关于鹏实 e Mac", action: #selector(showAbout), keyEquivalent: "").target = self
             menu.addItem(withTitle: "反馈问题…", action: #selector(sendFeedback), keyEquivalent: "").target = self
             menu.addItem(.separator())
         }
         let title = generated ? "打开 " + appName : "启动器窗口"
-        let action = generated ? #selector(open) : #selector(showWindow)
+        let action = generated ? openAction : #selector(showWindow)
         menu.addItem(withTitle: title, action: action, keyEquivalent: shortcut).target = self
     }
 
