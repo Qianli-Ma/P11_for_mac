@@ -53,6 +53,9 @@ func check(_ engine: WineEngine, id: String, version: String, minimum: String, a
     let runtime = try Runtime(bundle: packager, root: root, cacheRoot: root, engine: engine)
     precondition(runtime.settings.WineVersion == version)
     let task = runtime.clientProcess(URL(fileURLWithPath: "/test/penglab.exe"))
+    precondition(task.environment?["WINEMETALGL_EMULATE_MODES"] == "0", "Wine \(version) must preserve secondary screens")
+    precondition(task.environment?["OPENGL_BACKEND"] == "wine")
+    precondition(task.environment?["WINEPREFIX"] == runtime.prefix.path)
     if engine == .wine17 {
         precondition(task.executableURL?.lastPathComponent == "Wine4K")
         precondition(task.arguments == [packager.bundlePath + "/Contents/MacOS/wine", "/test/penglab.exe"])
