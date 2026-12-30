@@ -426,8 +426,8 @@ struct Runtime: Sendable {
         let task = wineProcess([command, "--end-session", "--shutdown"], directory: root)
         try task.run()
         task.waitUntilExit()
-        // Wine 17 returns 1 when shutdown_close_windows fails, including a cancelled quit.
-        if engine == .wine17, task.terminationReason == .exit, task.terminationStatus == 1 {
+        // Wine 11 wineboot and Wine 17 P11EndSession return 1 when shutdown_close_windows fails, including a cancelled quit.
+        if engine != .wine10, task.terminationReason == .exit, task.terminationStatus == 1 {
             throw SessionEndRejected()
         }
         guard task.terminationStatus == 0 else {

@@ -88,8 +88,9 @@ static BOOL is_main_window(HWND window)
         GetWindowTextLengthW(window) > 0;
 }
 
+struct chat_search { BOOL allow_documents, blocked; };
+
 // The login dialog shares the product title, but lacks both sizing buttons.
-// Only pre-close a lone chat window. Other windows keep normal session handling.
 static BOOL CALLBACK find_chat_window(HWND window, LPARAM param)
 {
     if (!IsWindowVisible(window) || !is_client_window(window)) return TRUE;
@@ -102,11 +103,20 @@ static BOOL CALLBACK find_chat_window(HWND window, LPARAM param)
 
     WCHAR title[16];
     const DWORD buttons = WS_MINIMIZEBOX | WS_MAXIMIZEBOX;
-    if (best || !is_main_window(window) || GetWindow(window, GW_OWNER) || !IsWindowEnabled(window) ||
+    struct chat_search *search = (struct chat_search *)param;
+    if (!is_main_window(window) || GetWindow(window, GW_OWNER) || !IsWindowEnabled(window) ||
         (GetWindowLongW(window, GWL_STYLE) & buttons) != buttons ||
         (GetClassLongW(window, GCL_STYLE) & CS_NOCLOSE) ||
-        !GetWindowTextW(window, title, ARRAYSIZE(title)) || wcscmp(title, L"鹏实e")) {
-        *(BOOL *)param = TRUE;
+        !GetWindowTextW(window, title, ARRAYSIZE(title))) {
+        search->blocked = TRUE;
+        return FALSE;
+    }
+    // Wine 11 can leave independent document windows to WM_QUERYENDSESSION.
+    // Never send SC_CLOSE to a document or choose between duplicate chat windows.
+    BOOL chat = !wcscmp(title, L"鹏实e");
+    if (!chat && search->allow_documents) return TRUE;
+    if (!chat || best) {
+        search->blocked = TRUE;
         return FALSE;
     }
     best = window;
@@ -120,10 +130,10 @@ static void CALLBACK chat_closed(HWINEVENTHOOK hook, DWORD event, HWND window, L
         (event == EVENT_OBJECT_HIDE || event == EVENT_OBJECT_DESTROY)) PostQuitMessage(0);
 }
 
-static int prepare_quit(void)
+static int prepare_quit(BOOL allow_documents)
 {
-    BOOL other = FALSE;
-    if (!EnumWindows(find_chat_window, (LPARAM)&other)) return other ? 0 : 1;
+    struct chat_search search = { .allow_documents = allow_documents };
+    if (!EnumWindows(find_chat_window, (LPARAM)&search)) return search.blocked ? 0 : 1;
     if (!best) return 0;
 
     // Qt cancels WM_QUERYENDSESSION when closing the chat window to the tray.
@@ -286,7 +296,8 @@ int wmain(int argc, WCHAR **argv)
     }
     if (!wcscmp(argv[1], L"watch")) return watch_documents();
     if (!wcscmp(argv[1], L"prepare-network")) return prepare_network();
-    if (!wcscmp(argv[1], L"prepare-quit")) return prepare_quit();
+    if (!wcscmp(argv[1], L"prepare-quit")) return prepare_quit(FALSE);
+    if (!wcscmp(argv[1], L"prepare-quit-with-documents")) return prepare_quit(TRUE);
     if (wcscmp(argv[1], L"show")) return 2;
     EnumWindows(find_window, 0);
     // A reopen can arrive while the client is still creating its first window.
