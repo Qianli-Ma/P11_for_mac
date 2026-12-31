@@ -263,7 +263,18 @@ static void CALLBACK visibility_changed(HWINEVENTHOOK hook, DWORD event, HWND wi
     if (is_client_window(window)) EnumChildWindows(window, refresh_document, 0);
 }
 
-static int watch_documents(void)
+static DWORD WINAPI wait_for_launcher(void *context)
+{
+    BYTE byte;
+    DWORD count;
+    // The launcher never writes data. EOF must wake even an idle window monitor.
+    BOOL ok = ReadFile(GetStdHandle(STD_INPUT_HANDLE), &byte, 1, &count, NULL);
+    BOOL closed = ok ? count == 0 : GetLastError() == ERROR_BROKEN_PIPE;
+    PostThreadMessageW((DWORD)(UINT_PTR)context, WM_QUIT, closed ? 0 : 2, 0);
+    return 0;
+}
+
+static int watch_documents(BOOL track_launcher)
 {
     WCHAR library_path[1024];
     DWORD length = GetModuleFileNameW(NULL, library_path, ARRAYSIZE(library_path));
@@ -286,6 +297,11 @@ static int watch_documents(void)
     HWINEVENTHOOK hook = SetWinEventHook(EVENT_OBJECT_DESTROY, EVENT_OBJECT_NAMECHANGE, NULL, visibility_changed,
                                          0, 0, WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS);
     if (!hook) return 2;
+    if (track_launcher) {
+        HANDLE thread = CreateThread(NULL, 0, wait_for_launcher, (void *)(UINT_PTR)GetCurrentThreadId(), 0, NULL);
+        if (!thread) return 2;
+        CloseHandle(thread);
+    }
     // The launcher waits for this byte before starting the client.
     fputc('1', stdout);
     fflush(stdout);
@@ -319,7 +335,8 @@ int wmain(int argc, WCHAR **argv)
         SetForegroundWindow(target);
         return 0;
     }
-    if (!wcscmp(argv[1], L"watch")) return watch_documents();
+    if (!wcscmp(argv[1], L"watch")) return watch_documents(FALSE);
+    if (!wcscmp(argv[1], L"watch-launcher")) return watch_documents(TRUE);
     if (!wcscmp(argv[1], L"prepare-network")) return prepare_network();
     if (!wcscmp(argv[1], L"prepare-quit")) return prepare_quit(FALSE);
     if (!wcscmp(argv[1], L"prepare-quit-with-documents")) return prepare_quit(TRUE);
