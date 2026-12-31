@@ -3,6 +3,7 @@ import SystemConfiguration
 
 enum Bridge {
     static func configure(_ runtime: Runtime) throws {
+        try runtime.checkWineSession()
         let resources = runtime.bundle.resourceURL!
         let helper = runtime.root.appendingPathComponent("macpicker")
         let target = runtime.bundle.bundleURL.appendingPathComponent("Contents/Helpers/macpicker.app/Contents/MacOS/macpicker")

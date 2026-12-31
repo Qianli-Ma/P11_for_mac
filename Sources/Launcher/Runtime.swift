@@ -1,3 +1,4 @@
+import Bootstrap
 import CryptoKit
 import Darwin
 import Foundation
@@ -322,6 +323,42 @@ struct Runtime: Sendable {
         engine == .wine17 && bundle.bundleIdentifier != "org.p11.generator"
     }
 
+    func checkWineSession() throws {
+        guard engine == .wine17 else { return }
+        var info = stat()
+        guard stat(prefix.path, &info) == 0 else {
+            if errno == ENOENT { return }
+            throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno))
+        }
+        // Wine 17 uses this exact directory name as its Mach service name, even on macOS.
+        let service = "/tmp/.wine-\(getuid())/server-\(String(info.st_dev, radix: 16))-\(String(info.st_ino, radix: 16))"
+        let fd = open(service + "/lock", O_RDONLY | O_CLOEXEC | O_NOFOLLOW)
+        guard fd >= 0 else {
+            if errno == ENOENT { return }
+            throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno))
+        }
+        defer { close(fd) }
+        // Wine leaves the file behind. Only a writer on the first byte indicates a live server.
+        var lock = flock()
+        lock.l_type = Int16(F_RDLCK)
+        lock.l_whence = Int16(SEEK_SET)
+        lock.l_len = 1
+        guard fcntl(fd, F_GETLK, &lock) == 0 else {
+            throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno))
+        }
+        guard lock.l_type == F_WRLCK else { return }
+
+        var port = mach_port_t()
+        let result = bootstrap_look_up(bootstrap_port, service, &port)
+        if result == BOOTSTRAP_UNKNOWN_SERVICE {
+            throw LauncherFailure("当前登录会话无法连接仍在运行的 Wine 17 服务。请先保存工作，重新启动 Mac 后再打开鹏实 e。")
+        }
+        guard result == KERN_SUCCESS else {
+            throw LauncherFailure("无法检查 Wine 17 服务（系统错误 \(result)）。")
+        }
+        mach_port_deallocate(mach_task_self_, port)
+    }
+
     func applyDisplaySettings() throws {
         guard let display = bundle.url(forResource: "Display", withExtension: "reg") else {
             throw LauncherFailure("缺少显示设置文件 Display.reg。")
@@ -416,6 +453,7 @@ struct Runtime: Sendable {
     }
 
     private func endSession() throws {
+        try checkWineSession()
         var command = "wineboot"
         if usesWine17ClientLayout {
             guard let helper = bundle.url(forResource: "P11EndSession", withExtension: "exe") else {
